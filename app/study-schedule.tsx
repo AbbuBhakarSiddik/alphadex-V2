@@ -141,19 +141,19 @@ export default function StudySchedule() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-black" edges={["top", "bottom"]}>
+    <SafeAreaView className="flex-1 bg-[#F9F9FB]" edges={["top", "bottom"]}>
       {/* Header */}
-      <View className="px-5 py-3.5 flex-row items-center justify-between border-b border-[#1A1A1A] bg-black">
+      <View className="px-5 py-3.5 flex-row items-center justify-between border-b border-black/[0.04] bg-[#F9F9FB]">
         <View className="flex-row items-center">
           <Pressable
             onPress={() => router.back()}
-            className="w-9 h-9 bg-[#141414] border border-[#222222] rounded-full items-center justify-center mr-3 active:bg-[#222222]"
+            className="w-9 h-9 bg-white border border-black/[0.04] rounded-2xl items-center justify-center mr-3 active:bg-slate-50 shadow-xs"
           >
-            <ArrowLeft size={18} color="#FFFFFF" strokeWidth={1.8} />
+            <ArrowLeft size={18} color="#0F172A" strokeWidth={2} />
           </Pressable>
           <View>
-            <Text className="text-lg font-bold text-white tracking-tight">Study Schedule</Text>
-            <Text className="text-[11px] font-mono text-[#71717A]">
+            <Text className="text-lg font-extrabold text-[#0F172A] tracking-tight">Study Schedule</Text>
+            <Text className="text-[11px] text-[#64748B] font-medium">
               Adaptive Curriculum & Sessions
             </Text>
           </View>
@@ -161,7 +161,7 @@ export default function StudySchedule() {
 
         <Pressable
           onPress={() => setIsModalOpen(true)}
-          className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 active:bg-white/20"
+          className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0F172A] active:bg-slate-800 shadow-xs"
         >
           <Plus size={14} color="#FFFFFF" strokeWidth={2.5} />
           <Text className="text-xs font-bold text-white">Add</Text>
@@ -170,20 +170,21 @@ export default function StudySchedule() {
 
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ paddingBottom: 40, paddingTop: 18 }}
+        contentContainerStyle={{ paddingBottom: 40, paddingTop: 16 }}
+        showsVerticalScrollIndicator={false}
       >
-        {/* AI Plan Generation Banner */}
-        <View className="bg-gradient-to-r from-[#181824] to-[#12121A] border border-[#2B2B3D] rounded-2xl p-4 mb-6 shadow-xl">
+        {/* AI Plan Generation Bento Tile */}
+        <View className="bg-white border border-black/[0.04] rounded-3xl p-5 mb-5 shadow-xs">
           <View className="flex-row items-center gap-2 mb-1.5">
-            <View className="w-7 h-7 rounded-lg bg-[#FF6B35]/20 items-center justify-center border border-[#FF6B35]/40">
-              <Sparkles size={15} color="#FF6B35" strokeWidth={2} />
+            <View className="w-8 h-8 rounded-xl bg-indigo-50 items-center justify-center border border-indigo-100">
+              <Sparkles size={16} color="#4F46E5" strokeWidth={2} />
             </View>
-            <Text className="text-sm font-bold text-white tracking-tight">
+            <Text className="text-sm font-bold text-[#0F172A] tracking-tight">
               AI Study Plan Assistant
             </Text>
           </View>
 
-          <Text className="text-xs text-[#A1A1AA] mb-4 leading-relaxed">
+          <Text className="text-xs text-[#64748B] mb-4 leading-relaxed">
             Generate an intelligent 7-day study curriculum synthesized from your saved topics and recent activity.
           </Text>
 
@@ -196,30 +197,30 @@ export default function StudySchedule() {
         </View>
 
         {error && (
-          <View className="bg-red-950/40 border border-red-800/60 rounded-xl p-3 mb-5">
-            <Text className="text-xs text-red-300">{error}</Text>
+          <View className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 mb-5">
+            <Text className="text-xs text-rose-700 font-medium">{error}</Text>
           </View>
         )}
 
         {/* Sessions List Header */}
-        <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-[11px] font-mono font-bold text-[#71717A] uppercase tracking-wider">
-            UPCOMING SESSIONS ({items.length})
+        <View className="flex-row items-center justify-between mb-3 px-1">
+          <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider">
+            Upcoming Sessions ({items.length})
           </Text>
         </View>
 
         {isLoading ? (
           <View className="py-12 items-center justify-center">
-            <ActivityIndicator size="large" color="#FFFFFF" />
-            <Text className="text-xs text-[#71717A] mt-3 font-mono">Loading your curriculum...</Text>
+            <ActivityIndicator size="large" color="#0F172A" />
+            <Text className="text-xs text-[#64748B] mt-3 font-medium">Loading your curriculum...</Text>
           </View>
         ) : items.length === 0 ? (
-          <View className="bg-[#0D0D10] border border-dashed border-[#222228] rounded-2xl p-8 items-center justify-center my-4">
-            <View className="w-12 h-12 rounded-full bg-[#181820] items-center justify-center mb-3">
-              <Calendar size={24} color="#71717A" strokeWidth={1.8} />
+          <View className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 items-center justify-center my-2">
+            <View className="w-12 h-12 rounded-2xl bg-indigo-50 items-center justify-center mb-3 shadow-xs">
+              <Calendar size={24} color="#4F46E5" strokeWidth={1.8} />
             </View>
-            <Text className="text-sm font-semibold text-white mb-1">No sessions scheduled</Text>
-            <Text className="text-xs text-[#71717A] text-center leading-relaxed mb-4">
+            <Text className="text-sm font-bold text-[#0F172A] mb-1">No sessions scheduled</Text>
+            <Text className="text-xs text-[#64748B] text-center leading-relaxed mb-4">
               Tap "Generate AI Study Plan" above to create a personalized schedule or manually add your own study sessions.
             </Text>
             <Button
@@ -230,17 +231,17 @@ export default function StudySchedule() {
           </View>
         ) : (
           /* Grouped by Date */
-          <View className="gap-6">
+          <View className="gap-5">
             {sortedDates.map((dateKey) => {
               const sessionGroup = groupedByDate[dateKey] || [];
               return (
                 <View key={dateKey}>
-                  <View className="flex-row items-center gap-2 mb-2.5">
-                    <Calendar size={13} color="#FF6B35" strokeWidth={2} />
-                    <Text className="text-xs font-bold text-white tracking-tight">
+                  <View className="flex-row items-center gap-2 mb-2 px-1">
+                    <Calendar size={13} color="#4F46E5" strokeWidth={2} />
+                    <Text className="text-xs font-extrabold text-[#0F172A] tracking-tight">
                       {formatDateHeader(dateKey)}
                     </Text>
-                    <Text className="text-[10px] font-mono text-[#71717A]">
+                    <Text className="text-[10px] font-bold text-[#64748B]">
                       ({sessionGroup.length})
                     </Text>
                   </View>
@@ -251,10 +252,10 @@ export default function StudySchedule() {
                       return (
                         <View
                           key={item.id}
-                          className={`bg-[#0F0F12] border rounded-xl p-3.5 flex-row items-start justify-between ${
+                          className={`bg-white border rounded-2xl p-4 flex-row items-start justify-between shadow-xs ${
                             isCompleted
-                              ? "border-[#1F1F24] opacity-60"
-                              : "border-[#222228]"
+                              ? "border-slate-100 opacity-60"
+                              : "border-black/[0.04]"
                           }`}
                         >
                           {/* Checkbox Toggle */}
@@ -266,17 +267,17 @@ export default function StudySchedule() {
                             {isCompleted ? (
                               <CheckCircle2 size={20} color="#10B981" strokeWidth={2} />
                             ) : (
-                              <Circle size={20} color="#71717A" strokeWidth={1.8} />
+                              <Circle size={20} color="#94A3B8" strokeWidth={1.8} />
                             )}
                           </Pressable>
 
                           {/* Content */}
                           <View className="flex-1 mr-2">
                             <Text
-                              className={`text-sm font-semibold tracking-tight ${
+                              className={`text-sm font-bold tracking-tight ${
                                 isCompleted
-                                  ? "line-through text-[#71717A]"
-                                  : "text-white"
+                                  ? "line-through text-[#94A3B8]"
+                                  : "text-[#0F172A]"
                               }`}
                             >
                               {item.title}
@@ -284,16 +285,16 @@ export default function StudySchedule() {
 
                             <View className="flex-row items-center flex-wrap gap-2 mt-2">
                               {/* Topic Badge */}
-                              <View className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10">
-                                <Text className="text-[10px] font-semibold text-[#A1A1AA]">
+                              <View className="px-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200/70">
+                                <Text className="text-[10px] font-bold text-[#0F172A]">
                                   {item.topic}
                                 </Text>
                               </View>
 
                               {/* Duration */}
                               <View className="flex-row items-center gap-1">
-                                <Clock size={11} color="#71717A" />
-                                <Text className="text-[10px] font-mono text-[#71717A]">
+                                <Clock size={11} color="#64748B" />
+                                <Text className="text-[10px] font-semibold text-[#64748B]">
                                   {item.duration_minutes}m
                                 </Text>
                               </View>
@@ -301,19 +302,19 @@ export default function StudySchedule() {
                               {/* Source Badge */}
                               <View className="flex-row items-center gap-1">
                                 {item.source === "ai" ? (
-                                  <>
-                                    <Bot size={11} color="#A78BFA" />
-                                    <Text className="text-[10px] font-mono text-[#A78BFA]">
+                                  <View className="flex-row items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                                    <Bot size={11} color="#4F46E5" />
+                                    <Text className="text-[10px] font-bold text-indigo-700">
                                       AI Plan
                                     </Text>
-                                  </>
+                                  </View>
                                 ) : (
-                                  <>
-                                    <User size={11} color="#38BDF8" />
-                                    <Text className="text-[10px] font-mono text-[#38BDF8]">
+                                  <View className="flex-row items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+                                    <User size={11} color="#64748B" />
+                                    <Text className="text-[10px] font-bold text-[#64748B]">
                                       Manual
                                     </Text>
-                                  </>
+                                  </View>
                                 )}
                               </View>
                             </View>
@@ -322,10 +323,10 @@ export default function StudySchedule() {
                           {/* Delete Action */}
                           <Pressable
                             onPress={() => handleDeleteSession(item.id, item.title)}
-                            className="p-1.5 rounded-lg active:bg-red-500/20"
+                            className="p-1.5 rounded-xl bg-slate-50 border border-slate-100 active:bg-rose-50"
                             hitSlop={8}
                           >
-                            <Trash2 size={15} color="#71717A" strokeWidth={1.8} />
+                            <Trash2 size={14} color="#64748B" strokeWidth={1.8} />
                           </Pressable>
                         </View>
                       );
@@ -345,52 +346,52 @@ export default function StudySchedule() {
         transparent={true}
         onRequestClose={() => setIsModalOpen(false)}
       >
-        <View className="flex-1 justify-end bg-black/70">
-          <View className="bg-[#121216] border-t border-[#2A2A34] rounded-t-3xl p-5 pb-8">
+        <View className="flex-1 justify-end bg-black/40">
+          <View className="bg-white border-t border-black/[0.06] rounded-t-3xl p-6 pb-8 shadow-lg">
             <View className="flex-row items-center justify-between mb-4">
-              <Text className="text-base font-bold text-white tracking-tight">
+              <Text className="text-lg font-extrabold text-[#0F172A] tracking-tight">
                 Add Study Session
               </Text>
               <Pressable
                 onPress={() => setIsModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/5 items-center justify-center"
+                className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
               >
-                <X size={18} color="#A1A1AA" />
+                <X size={16} color="#0F172A" />
               </Pressable>
             </View>
 
             {/* Title Input */}
-            <Text className="text-xs text-[#A1A1AA] mb-1 font-medium">Session Title</Text>
+            <Text className="text-xs text-[#475569] mb-1.5 font-bold">Session Title</Text>
             <TextInput
               value={title}
               onChangeText={setTitle}
               placeholder="e.g. Graph Algorithms & Shortest Path"
-              placeholderTextColor="#52525B"
-              className="bg-[#0A0A0C] border border-[#22222A] rounded-xl px-3.5 py-2.5 text-sm text-white mb-3"
+              placeholderTextColor="#94A3B8"
+              className="bg-slate-50 border border-black/[0.06] rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-3.5 font-medium"
             />
 
             {/* Topic Input */}
-            <Text className="text-xs text-[#A1A1AA] mb-1 font-medium">Topic</Text>
+            <Text className="text-xs text-[#475569] mb-1.5 font-bold">Topic</Text>
             <TextInput
               value={topic}
               onChangeText={setTopic}
               placeholder="e.g. Computer Science"
-              placeholderTextColor="#52525B"
-              className="bg-[#0A0A0C] border border-[#22222A] rounded-xl px-3.5 py-2.5 text-sm text-white mb-3"
+              placeholderTextColor="#94A3B8"
+              className="bg-slate-50 border border-black/[0.06] rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-3.5 font-medium"
             />
 
             {/* Date Input */}
-            <Text className="text-xs text-[#A1A1AA] mb-1 font-medium">Date (YYYY-MM-DD)</Text>
+            <Text className="text-xs text-[#475569] mb-1.5 font-bold">Date (YYYY-MM-DD)</Text>
             <TextInput
               value={scheduledDate}
               onChangeText={setScheduledDate}
               placeholder="YYYY-MM-DD"
-              placeholderTextColor="#52525B"
-              className="bg-[#0A0A0C] border border-[#22222A] rounded-xl px-3.5 py-2.5 text-sm font-mono text-white mb-3"
+              placeholderTextColor="#94A3B8"
+              className="bg-slate-50 border border-black/[0.06] rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-4 font-medium"
             />
 
             {/* Duration Quick Selector */}
-            <Text className="text-xs text-[#A1A1AA] mb-1.5 font-medium">
+            <Text className="text-xs text-[#475569] mb-2 font-bold">
               Duration (minutes)
             </Text>
             <View className="flex-row gap-2 mb-5">
@@ -398,15 +399,15 @@ export default function StudySchedule() {
                 <Pressable
                   key={mins}
                   onPress={() => setDurationMinutes(mins)}
-                  className={`flex-1 py-2 rounded-xl items-center border ${
+                  className={`flex-1 py-2.5 rounded-2xl items-center border ${
                     durationMinutes === mins
-                      ? "bg-white border-white"
-                      : "bg-[#0A0A0C] border-[#22222A]"
+                      ? "bg-[#0F172A] border-[#0F172A]"
+                      : "bg-slate-50 border-black/[0.06]"
                   }`}
                 >
                   <Text
                     className={`text-xs font-bold ${
-                      durationMinutes === mins ? "text-black" : "text-[#A1A1AA]"
+                      durationMinutes === mins ? "text-white" : "text-[#475569]"
                     }`}
                   >
                     {mins}m

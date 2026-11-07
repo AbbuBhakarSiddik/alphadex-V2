@@ -130,41 +130,44 @@ export default function MyStorage() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-black" edges={["top", "bottom"]}>
+    <SafeAreaView className="flex-1 bg-[#F9F9FB]" edges={["top", "bottom"]}>
       {/* Header */}
-      <View className="px-5 py-3.5 flex-row items-center justify-between border-b border-[#1A1A1A] bg-black">
+      <View className="px-5 py-3.5 flex-row items-center justify-between border-b border-black/[0.04] bg-[#F9F9FB]">
         <View className="flex-row items-center">
           <Pressable
             onPress={() => router.back()}
-            className="w-9 h-9 bg-[#141414] border border-[#222222] rounded-full items-center justify-center mr-3 active:bg-[#222222]"
+            className="w-9 h-9 bg-white border border-black/[0.04] rounded-2xl items-center justify-center mr-3 active:bg-slate-50 shadow-xs"
           >
-            <ArrowLeft size={18} color="#FFFFFF" strokeWidth={1.8} />
+            <ArrowLeft size={18} color="#0F172A" strokeWidth={2} />
           </Pressable>
           <View>
-            <Text className="text-lg font-bold text-white tracking-tight">Cloud Storage</Text>
-            <Text className="text-[11px] font-mono text-[#71717A]">Cloudflare R2 • 5 GB Quota</Text>
+            <Text className="text-lg font-extrabold text-[#0F172A] tracking-tight">Cloud Storage</Text>
+            <Text className="text-[11px] text-[#64748B] font-medium">Cloudflare R2 • 5.0 GB Quota</Text>
           </View>
         </View>
       </View>
 
       <ScrollView
         className="flex-1 px-5"
-        contentContainerStyle={{ paddingBottom: 40, paddingTop: 18 }}
+        contentContainerStyle={{ paddingBottom: 40, paddingTop: 16 }}
+        showsVerticalScrollIndicator={false}
       >
-        {/* Storage Usage Card */}
-        <View className="bg-[#0F0F12] border border-[#222228] rounded-2xl p-5 mb-5 shadow-lg">
+        {/* Storage Usage Bento Tile */}
+        <View className="bg-white border border-black/[0.04] rounded-3xl p-5 mb-5 shadow-xs">
           <View className="flex-row items-center justify-between mb-2">
             <View className="flex-row items-center gap-2">
-              <HardDrive size={18} color="#FF6B35" strokeWidth={2} />
-              <Text className="text-sm font-bold text-white tracking-tight">Storage Usage</Text>
+              <View className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
+                <HardDrive size={16} color="#4F46E5" strokeWidth={2} />
+              </View>
+              <Text className="text-sm font-bold text-[#0F172A] tracking-tight">Storage Usage</Text>
             </View>
-            <Text className="text-xs font-mono font-semibold text-white">
+            <Text className="text-xs font-bold text-[#0F172A]">
               {formatBytes(totalUsedBytes)} of 5.0 GB
             </Text>
           </View>
 
-          {/* Progress bar matching manage-interests style */}
-          <View className="w-full h-2.5 bg-[#1C1C24] rounded-full overflow-hidden my-2.5">
+          {/* Progress bar */}
+          <View className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden my-3">
             <View
               className="h-full rounded-full"
               style={{
@@ -174,26 +177,26 @@ export default function MyStorage() {
                     ? "#EF4444"
                     : usagePercent > 70
                     ? "#F59E0B"
-                    : "#FF6B35",
+                    : "#4F46E5",
               }}
             />
           </View>
 
-          <View className="flex-row items-center justify-between mt-1">
-            <Text className="text-[11px] font-mono text-[#71717A]">
-              {usagePercent.toFixed(1)}% used
+          <View className="flex-row items-center justify-between mt-0.5">
+            <Text className="text-[11px] font-semibold text-[#64748B]">
+              {usagePercent.toFixed(1)}% utilized
             </Text>
-            <Text className="text-[11px] font-mono text-[#71717A]">
-              {formatBytes(Math.max(0, TOTAL_QUOTA_BYTES - totalUsedBytes))} free
+            <Text className="text-[11px] font-semibold text-[#64748B]">
+              {formatBytes(Math.max(0, TOTAL_QUOTA_BYTES - totalUsedBytes))} remaining
             </Text>
           </View>
         </View>
 
         {/* Quota Error Banner if surfaced */}
         {uploadError && (
-          <View className="bg-red-950/40 border border-red-800/60 rounded-xl p-3.5 mb-5 flex-row items-center gap-3">
-            <AlertCircle size={20} color="#F87171" strokeWidth={2} />
-            <Text className="text-xs text-red-200 flex-1 leading-snug font-medium">
+          <View className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 mb-5 flex-row items-center gap-3">
+            <AlertCircle size={20} color="#E11D48" strokeWidth={2} />
+            <Text className="text-xs text-rose-700 flex-1 leading-snug font-medium">
               {uploadError}
             </Text>
           </View>
@@ -207,33 +210,33 @@ export default function MyStorage() {
             isLoading={isUploading}
             variant="primary"
           />
-          <Text className="text-[#71717A] text-[11px] text-center mt-2">
+          <Text className="text-[#64748B] text-[11px] text-center mt-2 font-medium">
             Upload PDFs, study notes, datasets, or code files up to 5 GB.
           </Text>
         </View>
 
         {/* File List Header */}
-        <View className="flex-row items-center justify-between mb-3">
-          <Text className="text-[11px] font-mono font-bold text-[#71717A] uppercase tracking-wider">
-            YOUR STORED FILES ({files.length})
+        <View className="flex-row items-center justify-between mb-3 px-1">
+          <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider">
+            Your Stored Materials ({files.length})
           </Text>
         </View>
 
         {/* Loading State */}
         {isLoading ? (
           <View className="py-12 items-center justify-center">
-            <ActivityIndicator size="large" color="#FFFFFF" />
-            <Text className="text-xs text-[#71717A] mt-3 font-mono">Loading storage items...</Text>
+            <ActivityIndicator size="large" color="#0F172A" />
+            <Text className="text-xs text-[#64748B] mt-3 font-medium">Loading storage items...</Text>
           </View>
         ) : files.length === 0 ? (
           /* Empty State */
-          <View className="bg-[#0D0D10] border border-dashed border-[#222228] rounded-2xl p-8 items-center justify-center my-4">
-            <View className="w-12 h-12 rounded-full bg-[#181820] items-center justify-center mb-3">
-              <UploadCloud size={24} color="#71717A" strokeWidth={1.8} />
+          <View className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 items-center justify-center my-2">
+            <View className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mb-3 shadow-xs">
+              <UploadCloud size={24} color="#4F46E5" strokeWidth={1.8} />
             </View>
-            <Text className="text-sm font-semibold text-white mb-1">No files uploaded yet</Text>
-            <Text className="text-xs text-[#71717A] text-center leading-relaxed">
-              Tap "Upload File" above to upload study materials, cheat sheets, or datasets to your Cloudflare R2 storage.
+            <Text className="text-sm font-bold text-[#0F172A] mb-1">No files uploaded yet</Text>
+            <Text className="text-xs text-[#64748B] text-center leading-relaxed">
+              Tap "Upload File" above to upload study materials, cheat sheets, or datasets.
             </Text>
           </View>
         ) : (
@@ -252,27 +255,27 @@ export default function MyStorage() {
               return (
                 <View
                   key={file.id}
-                  className="bg-[#0F0F12] border border-[#222228] rounded-xl p-3.5 flex-row items-center justify-between active:border-[#333340]"
+                  className="bg-white border border-black/[0.04] rounded-2xl p-3.5 flex-row items-center justify-between shadow-xs"
                 >
                   <View className="flex-row items-center flex-1 mr-3">
-                    <View className="w-10 h-10 rounded-lg bg-[#181822] items-center justify-center mr-3 border border-white/5">
+                    <View className="w-10 h-10 rounded-xl bg-slate-50 items-center justify-center mr-3 border border-slate-100">
                       {getFileIcon(file.file_name, file.file_type)}
                     </View>
                     <View className="flex-1">
                       <Text
-                        className="text-sm font-semibold text-white tracking-tight"
+                        className="text-sm font-bold text-[#0F172A] tracking-tight"
                         numberOfLines={1}
                       >
                         {file.file_name}
                       </Text>
                       <View className="flex-row items-center gap-2 mt-1">
-                        <Text className="text-[11px] font-mono text-[#A1A1AA]">
+                        <Text className="text-[11px] font-semibold text-[#64748B]">
                           {formatBytes(file.file_size_bytes)}
                         </Text>
                         {dateStr ? (
                           <>
-                            <Text className="text-[10px] text-[#52525B]">•</Text>
-                            <Text className="text-[11px] font-mono text-[#71717A]">
+                            <Text className="text-[10px] text-slate-300">•</Text>
+                            <Text className="text-[11px] text-[#94A3B8]">
                               {dateStr}
                             </Text>
                           </>
@@ -284,13 +287,13 @@ export default function MyStorage() {
                   <Pressable
                     onPress={() => handleDelete(file.id, file.file_name)}
                     disabled={isDeleting}
-                    className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 items-center justify-center active:bg-red-500/20 active:border-red-500/30"
+                    className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 items-center justify-center active:bg-rose-100"
                     hitSlop={8}
                   >
                     {isDeleting ? (
-                      <ActivityIndicator size="small" color="#EF4444" />
+                      <ActivityIndicator size="small" color="#E11D48" />
                     ) : (
-                      <Trash2 size={16} color="#A1A1AA" strokeWidth={1.8} />
+                      <Trash2 size={15} color="#E11D48" strokeWidth={1.8} />
                     )}
                   </Pressable>
                 </View>

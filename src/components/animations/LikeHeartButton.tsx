@@ -1,13 +1,6 @@
-import React, { useEffect } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { View, Text, Pressable, Animated } from "react-native";
 import { Heart } from "lucide-react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withSequence,
-  withSpring,
-} from "react-native-reanimated";
-import { AnimatedPressable } from "./AnimatedPressable";
 
 interface LikeHeartButtonProps {
   isLiked: boolean;
@@ -22,46 +15,61 @@ export function LikeHeartButton({
   onPress,
   size = 18,
 }: LikeHeartButtonProps) {
-  const scale = useSharedValue(1);
+  const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     if (isLiked) {
-      scale.value = withSequence(
-        withSpring(1.35, { damping: 10, stiffness: 400 }),
-        withSpring(1, { damping: 14, stiffness: 300 })
-      );
+      Animated.sequence([
+        Animated.spring(scale, {
+          toValue: 1.35,
+          useNativeDriver: true,
+          tension: 400,
+          friction: 10,
+        }),
+        Animated.spring(scale, {
+          toValue: 1,
+          useNativeDriver: true,
+          tension: 300,
+          friction: 14,
+        }),
+      ]).start();
     } else {
-      scale.value = withSpring(1);
+      Animated.spring(scale, {
+        toValue: 1,
+        useNativeDriver: true,
+        tension: 300,
+        friction: 14,
+      }).start();
     }
   }, [isLiked]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
-
   return (
-    <AnimatedPressable
+    <Pressable
       onPress={onPress}
-      className="flex-row items-center gap-1.5 py-1 px-2 rounded-full active:bg-[#1A1A1A]"
+      className={`flex-row items-center gap-1.5 py-1.5 px-3 rounded-full border ${
+        isLiked
+          ? "bg-rose-50 border-rose-200"
+          : "bg-slate-50 border-slate-100 active:bg-slate-100"
+      }`}
       hitSlop={6}
     >
-      <Animated.View style={animatedStyle}>
+      <Animated.View style={{ transform: [{ scale }] }}>
         <Heart
           size={size}
-          color={isLiked ? "#FFFFFF" : "#A1A1AA"}
-          fill={isLiked ? "#FFFFFF" : "transparent"}
+          color={isLiked ? "#E11D48" : "#64748B"}
+          fill={isLiked ? "#E11D48" : "transparent"}
           strokeWidth={1.8}
         />
       </Animated.View>
       {count !== undefined && count > 0 && (
         <Text
-          className={`text-xs font-medium ${
-            isLiked ? "text-white" : "text-[#A1A1AA]"
+          className={`text-xs font-semibold ${
+            isLiked ? "text-rose-700" : "text-[#64748B]"
           }`}
         >
           {count >= 1000 ? `${(count / 1000).toFixed(1)}k` : count}
         </Text>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }

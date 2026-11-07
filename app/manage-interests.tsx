@@ -168,35 +168,35 @@ export default function ManageInterests() {
   const isSaveDisabled = selectedIds.length < 3;
 
   return (
-    <SafeAreaView className="flex-1 bg-black" edges={["top", "bottom"]}>
+    <SafeAreaView className="flex-1 bg-[#F9F9FB]" edges={["top", "bottom"]}>
       {/* Header */}
-      <View className="px-5 py-3.5 flex-row items-center border-b border-[#1A1A1A] bg-black">
+      <View className="px-5 py-3.5 flex-row items-center border-b border-black/[0.04] bg-[#F9F9FB]">
         <Pressable
           onPress={() => router.back()}
-          className="w-9 h-9 bg-[#141414] border border-[#222222] rounded-full items-center justify-center mr-3 active:bg-[#222222]"
+          className="w-9 h-9 bg-white border border-black/[0.04] rounded-2xl items-center justify-center mr-3 active:bg-slate-50 shadow-xs"
         >
-          <ArrowLeft size={18} color="#FFFFFF" strokeWidth={1.8} />
+          <ArrowLeft size={18} color="#0F172A" strokeWidth={2} />
         </Pressable>
-        <Text className="text-lg font-bold text-white tracking-tight">Manage Interests</Text>
+        <Text className="text-lg font-extrabold text-[#0F172A] tracking-tight">Manage Interests</Text>
       </View>
 
       {isLoading ? (
         <View className="flex-1 justify-center items-center">
-          <ActivityIndicator size="large" color="#FFFFFF" />
-          <Text className="text-[#71717A] text-xs mt-3">Loading your interests...</Text>
+          <ActivityIndicator size="large" color="#0F172A" />
+          <Text className="text-[#64748B] text-xs mt-3 font-medium">Loading your interests...</Text>
         </View>
       ) : (
         <>
           <ScrollView
-            className="flex-1 px-5 mt-5"
+            className="flex-1 px-5 mt-4"
             contentContainerStyle={{ paddingBottom: 32 }}
             keyboardShouldPersistTaps="handled"
           >
             {/* ── Section 1: Study Topics ── */}
-            <Text className="text-xl font-bold text-white mb-1 tracking-tight">
+            <Text className="text-xl font-extrabold text-[#0F172A] mb-1 tracking-tight">
               Update your topics 🎯
             </Text>
-            <Text className="text-[#71717A] text-xs mb-5 leading-relaxed">
+            <Text className="text-[#64748B] text-xs mb-4 leading-relaxed">
               Pick at least 3 topics to customize your feeds and AI recommendations.
             </Text>
 
@@ -217,22 +217,22 @@ export default function ManageInterests() {
             </View>
 
             {/* ── Section 2: Channel Search ── */}
-            <Text className="text-base font-bold text-white mb-1">
+            <Text className="text-base font-extrabold text-[#0F172A] mb-1">
               Search & Follow Channels 📺
             </Text>
-            <Text className="text-[#71717A] text-xs mb-3">
+            <Text className="text-[#64748B] text-xs mb-3">
               Search any YouTube educational creator to pull their videos into your feed.
             </Text>
 
-            {/* Plain Search Bar */}
-            <View className="flex-row items-center bg-[#121216] border border-[#222228] rounded-xl px-3 py-2.5 mb-4">
-              <Search size={16} color="#71717A" />
+            {/* Search Bar */}
+            <View className="flex-row items-center bg-white border border-black/[0.06] rounded-2xl px-3 py-2.5 mb-4 shadow-xs">
+              <Search size={16} color="#94A3B8" />
               <TextInput
                 value={channelQuery}
                 onChangeText={setChannelQuery}
                 placeholder="Search channels (e.g. 3Blue1Brown, Veritasium)..."
-                placeholderTextColor="#52525B"
-                className="flex-1 text-sm text-white ml-2.5 p-0"
+                placeholderTextColor="#94A3B8"
+                className="flex-1 text-sm text-[#0F172A] ml-2.5 p-0 font-medium"
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -243,7 +243,7 @@ export default function ManageInterests() {
                   hitSlop={8}
                   className="p-1"
                 >
-                  <X size={14} color="#71717A" />
+                  <X size={14} color="#64748B" />
                 </Pressable>
               )}
             </View>
@@ -251,18 +251,18 @@ export default function ManageInterests() {
             {/* Search Results List */}
             {isSearching ? (
               <View className="py-4 items-center mb-4">
-                <ActivityIndicator size="small" color="#FFFFFF" />
-                <Text className="text-xs text-[#71717A] mt-2 font-mono">
+                <ActivityIndicator size="small" color="#0F172A" />
+                <Text className="text-xs text-[#64748B] mt-2 font-medium">
                   Searching channels...
                 </Text>
               </View>
             ) : searchError ? (
-              <View className="p-3 mb-4 rounded-xl bg-[#161212] border border-red-500/20">
-                <Text className="text-xs text-red-400 text-center">{searchError}</Text>
+              <View className="p-3 mb-4 rounded-2xl bg-rose-50 border border-rose-200">
+                <Text className="text-xs text-rose-600 text-center font-medium">{searchError}</Text>
               </View>
             ) : searchResults.length > 0 ? (
               <View className="mb-6 gap-2">
-                <Text className="text-xs font-semibold text-[#A1A1AA] uppercase tracking-wider mb-1">
+                <Text className="text-xs font-bold text-[#64748B] uppercase tracking-wider mb-1">
                   Search Results
                 </Text>
                 {searchResults.map((result) => {
@@ -272,21 +272,21 @@ export default function ManageInterests() {
                   return (
                     <View
                       key={result.channelId}
-                      className="flex-row items-center justify-between p-3 rounded-xl bg-[#121216] border border-[#222228]"
+                      className="flex-row items-center justify-between p-3.5 rounded-2xl bg-white border border-black/[0.04] shadow-xs"
                     >
                       <View className="flex-row items-center gap-3 flex-1 mr-3">
                         {result.thumbnailUrl ? (
                           <Image
                             source={{ uri: result.thumbnailUrl }}
-                            className="w-9 h-9 rounded-full bg-[#1F1F24]"
+                            className="w-9 h-9 rounded-full bg-slate-100"
                           />
                         ) : (
-                          <View className="w-9 h-9 rounded-full bg-[#1F1F24] items-center justify-center">
-                            <Tv size={16} color="#A1A1AA" />
+                          <View className="w-9 h-9 rounded-full bg-indigo-50 items-center justify-center">
+                            <Tv size={16} color="#4F46E5" />
                           </View>
                         )}
                         <Text
-                          className="text-sm font-semibold text-white flex-1"
+                          className="text-sm font-bold text-[#0F172A] flex-1"
                           numberOfLines={1}
                         >
                           {result.name}
@@ -295,15 +295,15 @@ export default function ManageInterests() {
 
                       <Pressable
                         onPress={() => handleToggleChannel(result.channelId, result.name)}
-                        className={`px-3 py-1.5 rounded-full border ${
+                        className={`px-3.5 py-1.5 rounded-full border ${
                           isFollowed
-                            ? "bg-white/10 border-white/20"
-                            : "bg-white border-white"
+                            ? "bg-slate-100 border-slate-200"
+                            : "bg-[#0F172A] border-[#0F172A]"
                         }`}
                       >
                         <Text
                           className={`text-xs font-bold ${
-                            isFollowed ? "text-white" : "text-black"
+                            isFollowed ? "text-[#64748B]" : "text-white"
                           }`}
                         >
                           {isFollowed ? "Following" : "Follow"}
@@ -318,22 +318,22 @@ export default function ManageInterests() {
             {/* ── Section 3: Currently Following ── */}
             <View className="mb-6">
               <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-base font-bold text-white tracking-tight">
+                <Text className="text-base font-extrabold text-[#0F172A] tracking-tight">
                   Currently following
                 </Text>
-                <Text className="text-xs font-mono text-[#71717A]">
+                <Text className="text-xs font-bold text-[#4F46E5]">
                   {followedChannels.length} channels
                 </Text>
               </View>
 
               {isLoadingChannels ? (
                 <View className="py-4 items-center">
-                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <ActivityIndicator size="small" color="#0F172A" />
                 </View>
               ) : followedChannels.length === 0 ? (
-                <View className="p-4 rounded-xl bg-[#121216] border border-[#222228] items-center justify-center">
-                  <Text className="text-xs text-[#71717A] text-center">
-                    No channels followed yet. Search above to find and follow channels.
+                <View className="p-5 rounded-3xl bg-white border border-black/[0.04] items-center justify-center shadow-xs">
+                  <Text className="text-xs text-[#64748B] text-center font-medium">
+                    No channels followed yet. Search above to follow channels.
                   </Text>
                 </View>
               ) : (
@@ -341,10 +341,10 @@ export default function ManageInterests() {
                   {followedChannels.map((channel) => (
                     <View
                       key={channel.channel_id}
-                      className="flex-row items-center bg-[#141418] border border-[#27272A] rounded-full pl-3.5 pr-2 py-1.5"
+                      className="flex-row items-center bg-white border border-black/[0.04] rounded-full pl-3.5 pr-2 py-1.5 shadow-xs"
                     >
                       <Text
-                        className="text-xs font-semibold text-white mr-1.5"
+                        className="text-xs font-semibold text-[#0F172A] mr-1.5"
                         numberOfLines={1}
                       >
                         {channel.name}
@@ -354,9 +354,9 @@ export default function ManageInterests() {
                           handleToggleChannel(channel.channel_id, channel.name)
                         }
                         hitSlop={8}
-                        className="w-5 h-5 rounded-full bg-white/10 items-center justify-center active:bg-white/20"
+                        className="w-5 h-5 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                       >
-                        <X size={11} color="#A1A1AA" />
+                        <X size={11} color="#64748B" />
                       </Pressable>
                     </View>
                   ))}
@@ -366,10 +366,10 @@ export default function ManageInterests() {
           </ScrollView>
 
           {/* Action Container */}
-          <View className="px-5 py-4 border-t border-[#1A1A1A] bg-black">
+          <View className="px-5 py-4 border-t border-black/[0.04] bg-white shadow-sm">
             <View className="flex-row items-center justify-between mb-3">
-              <Text className="text-[#71717A] text-xs">Selected Topics</Text>
-              <Text className="text-xs font-bold text-white">
+              <Text className="text-[#64748B] text-xs font-medium">Selected Topics</Text>
+              <Text className="text-xs font-bold text-[#0F172A]">
                 {selectedIds.length} of 3 minimum
               </Text>
             </View>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, ScrollView, Alert, ActivityIndicator, Image } from "react-native";
+import { View, Text, ScrollView, Alert, ActivityIndicator, Image, Pressable } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Settings,
@@ -9,7 +9,10 @@ import {
   CalendarDays,
   HardDrive,
   ChevronRight,
+  Flame,
+  Sparkles,
 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useAuth } from "../../src/features/auth/hooks";
 import { useFeed } from "../../src/features/feed/hooks";
@@ -17,9 +20,8 @@ import { getUserInterests } from "../../src/features/interests/api";
 import { useSchedule } from "../../src/features/schedule/hooks";
 import { useStorage } from "../../src/features/storage/hooks";
 import { Button } from "../../src/components/ui/Button";
-import { Chip } from "../../src/components/ui/Chip";
 import { ContentCard } from "../../src/components/layout/ContentCard";
-import { GlassCard } from "../../src/components/ui/GlassCard";
+import { BentoCard } from "../../src/components/ui/BentoCard";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
 
@@ -85,30 +87,27 @@ export default function Profile() {
   return (
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
-        {/* Swiss Minimalist Header */}
-        <View className="h-13 flex-row justify-between items-center px-5 border-b border-white/10 bg-black/40 backdrop-blur-md">
+        {/* Soft Modern Bento Header */}
+        <View className="h-14 flex-row justify-between items-center px-5 border-b border-black/[0.04] bg-[#F9F9FB]/90">
           <View className="flex-row items-center gap-2">
-            <View className="w-1.5 h-1.5 rounded-full bg-violet-400 shadow-sm shadow-violet-400" />
-            <Text className="text-white text-base font-bold tracking-tight">Identity</Text>
-            <Text className="text-[#52525B] text-[11px] font-mono font-medium ml-1">
-              05 // CURATION
-            </Text>
+            <View className="w-2 h-2 rounded-full bg-indigo-600 shadow-xs" />
+            <Text className="text-[#0F172A] text-base font-extrabold tracking-tight">Learner Identity</Text>
           </View>
 
           <View className="flex-row items-center gap-2">
             <AnimatedPressable
               onPress={() => Alert.alert("Notifications", "No new notifications.")}
-              className="w-8 h-8 rounded-full bg-white/5 border border-white/10 items-center justify-center"
+              className="w-8 h-8 rounded-full bg-white border border-black/[0.04] items-center justify-center shadow-xs active:bg-slate-50"
               hitSlop={8}
             >
-              <Bell size={15} color="#A1A1AA" strokeWidth={1.8} />
+              <Bell size={14} color="#64748B" strokeWidth={1.8} />
             </AnimatedPressable>
             <AnimatedPressable
               onPress={() => Alert.alert("Settings", "App preferences (stub).")}
-              className="w-8 h-8 rounded-full bg-white/5 border border-white/10 items-center justify-center"
+              className="w-8 h-8 rounded-full bg-white border border-black/[0.04] items-center justify-center shadow-xs active:bg-slate-50"
               hitSlop={8}
             >
-              <Settings size={15} color="#A1A1AA" strokeWidth={1.8} />
+              <Settings size={14} color="#64748B" strokeWidth={1.8} />
             </AnimatedPressable>
           </View>
         </View>
@@ -116,170 +115,180 @@ export default function Profile() {
         <ScrollView
           className="flex-1"
           contentContainerStyle={{ paddingBottom: bottomPadding }}
+          showsVerticalScrollIndicator={false}
         >
-          {/* Profile Card */}
-          <View className="items-center px-6 mt-5 mb-5">
-            <View className="w-20 h-20 rounded-full bg-[#181822] border-2 border-white/25 items-center justify-center mb-3 shadow-lg shadow-violet-500/20">
-              <Text className="text-white text-2xl font-black">{initials}</Text>
-            </View>
-            <Text className="text-xl font-bold text-white tracking-tight">
-              {profile?.full_name ?? "Alphadex Learner"}
-            </Text>
-            <Text className="text-[#71717A] text-xs font-mono mt-0.5">
-              {session?.user?.email}
-            </Text>
-          </View>
-
-          {/* Frosted Glass Stats Row */}
-          <View className="mx-4 mb-6">
-            <GlassCard className="p-4">
-              <View className="flex-row items-center">
-                <View className="flex-1 items-center border-r border-white/10">
-                  <Text className="text-xl font-black text-white">{savedItemsCount}</Text>
-                  <Text className="text-[10px] font-mono text-[#71717A] uppercase tracking-wider mt-0.5">
-                    Saved
-                  </Text>
-                </View>
-                <View className="flex-1 items-center border-r border-white/10">
-                  <Text className="text-xl font-black text-white">{likedItemsCount}</Text>
-                  <Text className="text-[10px] font-mono text-[#71717A] uppercase tracking-wider mt-0.5">
-                    Liked
-                  </Text>
-                </View>
-                <View className="flex-1 items-center">
-                  <Text className="text-xl font-black text-white">14</Text>
-                  <Text className="text-[10px] font-mono text-[#71717A] uppercase tracking-wider mt-0.5">
-                    Day Streak
-                  </Text>
-                </View>
+          {/* Hero Profile Bento Tile */}
+          <View className="px-4 mt-4 mb-4">
+            <BentoCard variant="lavender" className="p-6 items-center">
+              <View className="w-20 h-20 rounded-3xl bg-white border-2 border-white items-center justify-center mb-3 shadow-md">
+                <Text className="text-indigo-600 text-2xl font-black">{initials}</Text>
               </View>
-            </GlassCard>
+              <Text className="text-xl font-extrabold text-[#0F172A] tracking-tight">
+                {profile?.full_name ?? "Alphadex Learner"}
+              </Text>
+              <Text className="text-[#64748B] text-xs font-medium mt-0.5">
+                {session?.user?.email}
+              </Text>
+
+              {/* Status Badge */}
+              <View className="mt-3 flex-row items-center gap-1.5 bg-white/90 border border-black/[0.04] px-3 py-1 rounded-full shadow-xs">
+                <Sparkles size={11} color="#4F46E5" />
+                <Text className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">
+                  Pro Scholar • Level 4
+                </Text>
+              </View>
+            </BentoCard>
           </View>
 
-          {/* Learner Hub Section */}
-          <View className="px-4 mb-6">
-            <Text className="text-[11px] font-mono font-bold text-[#71717A] uppercase tracking-wider mb-3">
-              LEARNER HUB
+          {/* Bento Stats Row */}
+          <View className="px-4 mb-5">
+            <View className="bg-white rounded-3xl p-4 border border-black/[0.04] shadow-sm flex-row items-center">
+              <View className="flex-1 items-center border-r border-slate-100">
+                <Text className="text-xl font-extrabold text-[#0F172A]">{savedItemsCount}</Text>
+                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                  Saved
+                </Text>
+              </View>
+              <View className="flex-1 items-center border-r border-slate-100">
+                <Text className="text-xl font-extrabold text-[#0F172A]">{likedItemsCount}</Text>
+                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                  Liked
+                </Text>
+              </View>
+              <View className="flex-1 items-center">
+                <View className="flex-row items-center gap-1">
+                  <Text className="text-xl font-extrabold text-[#0F172A]">14</Text>
+                  <Flame size={14} color="#F97316" fill="#F97316" />
+                </View>
+                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                  Day Streak
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Learner Hub Bento Section */}
+          <View className="px-4 mb-5">
+            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+              Learner Hub
             </Text>
 
-            <View className="gap-3">
+            <View className="gap-2.5">
               {/* Card 1: Study Topics / Interests */}
-              <AnimatedPressable
+              <Pressable
                 onPress={() => router.push("/manage-interests")}
-                className="bg-[#0D0D11] border border-white/10 rounded-2xl p-4 active:border-white/20"
+                className="bg-white border border-black/[0.04] rounded-3xl p-4 active:bg-slate-50 shadow-xs"
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
-                    <View className="w-10 h-10 rounded-xl bg-[#FF6B35]/15 border border-[#FF6B35]/30 items-center justify-center mr-3">
-                      <SlidersHorizontal size={18} color="#FF6B35" strokeWidth={2} />
+                    <View className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mr-3">
+                      <SlidersHorizontal size={18} color="#4F46E5" strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-white tracking-tight">
+                      <Text className="text-sm font-bold text-[#0F172A]">
                         Curated Topics
                       </Text>
-                      <Text className="text-xs text-[#A1A1AA] mt-0.5">
+                      <Text className="text-xs text-[#64748B] mt-0.5">
                         {isLoadingTopics
                           ? "Loading topics..."
-                          : `${topics.length} topic${topics.length === 1 ? "" : "s"} configured`}
+                          : `${topics.length} topic${topics.length === 1 ? "" : "s"} active`}
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#71717A" />
+                  <ChevronRight size={18} color="#94A3B8" />
                 </View>
 
                 {topics.length > 0 && (
-                  <View className="flex-row flex-wrap gap-1.5 mt-3 pt-3 border-t border-white/5">
+                  <View className="flex-row flex-wrap gap-1.5 mt-3 pt-3 border-t border-slate-100">
                     {topics.slice(0, 4).map((topic) => (
                       <View
                         key={topic}
-                        className="px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10"
+                        className="px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200/70"
                       >
-                        <Text className="text-[11px] font-medium text-white/90">
+                        <Text className="text-[11px] font-semibold text-[#0F172A]">
                           {topic}
                         </Text>
                       </View>
                     ))}
                     {topics.length > 4 && (
-                      <View className="px-2 py-0.5 rounded-full bg-white/5">
-                        <Text className="text-[11px] font-mono text-[#71717A]">
+                      <View className="px-2.5 py-1 rounded-full bg-indigo-50 border border-indigo-100">
+                        <Text className="text-[11px] font-bold text-indigo-700">
                           +{topics.length - 4} more
                         </Text>
                       </View>
                     )}
                   </View>
                 )}
-              </AnimatedPressable>
+              </Pressable>
 
               {/* Card 2: Study Schedule */}
-              <AnimatedPressable
+              <Pressable
                 onPress={() => router.push("/study-schedule")}
-                className="bg-[#0D0D11] border border-white/10 rounded-2xl p-4 active:border-white/20"
+                className="bg-white border border-black/[0.04] rounded-3xl p-4 active:bg-slate-50 shadow-xs"
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
-                    <View className="w-10 h-10 rounded-xl bg-[#FF6B35]/15 border border-[#FF6B35]/30 items-center justify-center mr-3">
-                      <CalendarDays size={18} color="#FF6B35" strokeWidth={2} />
+                    <View className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 items-center justify-center mr-3">
+                      <CalendarDays size={18} color="#10B981" strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-white tracking-tight">
+                      <Text className="text-sm font-bold text-[#0F172A]">
                         Study Schedule
                       </Text>
-                      <Text className="text-xs text-[#A1A1AA] mt-0.5">
+                      <Text className="text-xs text-[#64748B] mt-0.5">
                         {upcomingThisWeekCount > 0
                           ? `${upcomingThisWeekCount} session${upcomingThisWeekCount === 1 ? "" : "s"} planned this week`
                           : "No sessions planned this week"}
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#71717A" />
+                  <ChevronRight size={18} color="#94A3B8" />
                 </View>
-              </AnimatedPressable>
+              </Pressable>
 
               {/* Card 3: Cloud Storage */}
-              <AnimatedPressable
+              <Pressable
                 onPress={() => router.push("/my-storage")}
-                className="bg-[#0D0D11] border border-white/10 rounded-2xl p-4 active:border-white/20"
+                className="bg-white border border-black/[0.04] rounded-3xl p-4 active:bg-slate-50 shadow-xs"
               >
                 <View className="flex-row items-center justify-between mb-2">
                   <View className="flex-row items-center flex-1 mr-2">
-                    <View className="w-10 h-10 rounded-xl bg-[#FF6B35]/15 border border-[#FF6B35]/30 items-center justify-center mr-3">
-                      <HardDrive size={18} color="#FF6B35" strokeWidth={2} />
+                    <View className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-100 items-center justify-center mr-3">
+                      <HardDrive size={18} color="#F59E0B" strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-white tracking-tight">
+                      <Text className="text-sm font-bold text-[#0F172A]">
                         Cloud Storage
                       </Text>
-                      <Text className="text-xs font-mono text-[#A1A1AA] mt-0.5">
+                      <Text className="text-xs font-semibold text-[#64748B] mt-0.5">
                         {formatStorageSize(totalUsedBytes)} of 5.0 GB used
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#71717A" />
+                  <ChevronRight size={18} color="#94A3B8" />
                 </View>
 
-                {/* Mini Storage Usage Bar */}
-                <View className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mt-1">
+                {/* Storage Usage Bar */}
+                <View className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
                   <View
-                    className="h-full rounded-full bg-[#FF6B35]"
+                    className="h-full rounded-full bg-[#4F46E5]"
                     style={{ width: `${Math.max(storagePercent, 2)}%` }}
                   />
                 </View>
-              </AnimatedPressable>
+              </Pressable>
             </View>
           </View>
 
           {/* Saved Content Section */}
           <View className="px-4 mb-6">
-            <View className="flex-row justify-between items-center mb-3">
-              <Text className="text-[11px] font-mono font-bold text-[#71717A] uppercase tracking-wider">
-                SAVED ARCHIVE ({savedItemsCount})
-              </Text>
-            </View>
+            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+              Saved Archive ({savedItemsCount})
+            </Text>
 
             {savedItems.length === 0 ? (
-              <View className="bg-[#0A0A0E] border border-white/10 rounded-2xl p-5 items-center justify-center">
-                <Bookmark size={22} color="#383844" strokeWidth={1.5} className="mb-2" />
-                <Text className="text-[#71717A] text-xs">No saved content in archive.</Text>
+              <View className="bg-white border border-black/[0.04] rounded-3xl p-6 items-center justify-center shadow-xs">
+                <Bookmark size={22} color="#94A3B8" strokeWidth={1.5} className="mb-2" />
+                <Text className="text-[#64748B] text-xs font-medium">No saved content in archive.</Text>
               </View>
             ) : (
               <View>
@@ -305,10 +314,10 @@ export default function Profile() {
           <View className="items-center mt-6 mb-4">
             <Image
               source={require("../../assets/logo.png")}
-              style={{ width: 36, height: 36, borderRadius: 10, marginBottom: 8 }}
+              style={{ width: 32, height: 32, borderRadius: 8, marginBottom: 6 }}
               resizeMode="cover"
             />
-            <Text className="text-zinc-500 text-xs font-mono font-medium">Alphadex v1.0.0</Text>
+            <Text className="text-[#94A3B8] text-xs font-semibold">Alphadex • Soft Bento v2.0</Text>
           </View>
         </ScrollView>
       </SafeAreaView>

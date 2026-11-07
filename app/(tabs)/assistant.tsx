@@ -15,16 +15,17 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { FlashList } from "@shopify/flash-list";
 import {
   SendHorizontal,
-  Bot,
   Sparkles,
   RefreshCw,
   AlertCircle,
   RotateCw,
   X,
+  Bot,
 } from "lucide-react-native";
 import { useTutorChat } from "../../src/features/assistant/hooks";
 import type { TutorMessage } from "../../src/features/assistant/types";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
+import { BentoCard } from "../../src/components/ui/BentoCard";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
 import Markdown from "react-native-markdown-display";
 
@@ -36,16 +37,16 @@ const SUGGESTED_PROMPTS = [
 ];
 
 const markdownStyles = StyleSheet.create({
-  body: { color: "#1A1A1A", fontSize: 15, lineHeight: 22 },
-  heading1: { fontSize: 19, fontWeight: "700", color: "#FF6B35", marginTop: 8, marginBottom: 4 },
-  heading2: { fontSize: 17, fontWeight: "700", color: "#1A1A1A", marginTop: 8, marginBottom: 4 },
-  strong: { fontWeight: "700", color: "#1A1A1A" },
+  body: { color: "#0F172A", fontSize: 14, lineHeight: 22 },
+  heading1: { fontSize: 18, fontWeight: "700", color: "#0F172A", marginTop: 8, marginBottom: 4 },
+  heading2: { fontSize: 16, fontWeight: "700", color: "#0F172A", marginTop: 8, marginBottom: 4 },
+  strong: { fontWeight: "700", color: "#0F172A" },
   bullet_list: { marginVertical: 4 },
   ordered_list: { marginVertical: 4 },
   list_item: { marginBottom: 4 },
-  code_inline: { backgroundColor: "#F5F5F5", padding: 4, borderRadius: 4, fontFamily: "Courier New" },
-  code_block: { backgroundColor: "#F5F5F5", padding: 10, borderRadius: 8, fontFamily: "Courier New" },
-  paragraph: { marginTop: 0, marginBottom: 8 },
+  code_inline: { backgroundColor: "#F1F5F9", padding: 3, borderRadius: 4, fontFamily: "Courier New", color: "#4F46E5" },
+  code_block: { backgroundColor: "#F8FAFC", padding: 10, borderRadius: 12, fontFamily: "Courier New", borderWidth: 1, borderColor: "#E2E8F0" },
+  paragraph: { marginTop: 0, marginBottom: 6 },
 });
 
 function formatTime(isoString?: string): string {
@@ -88,33 +89,36 @@ export default function AssistantScreen() {
 
     return (
       <View
-        className={`mb-4 flex-row ${isUser ? "items-end justify-end" : "items-start justify-start"
-          } gap-2 px-4`}
+        className={`mb-4 flex-row ${
+          isUser ? "items-end justify-end" : "items-start justify-start"
+        } gap-2 px-4`}
       >
         {!isUser && (
-          <Image
-            source={require("../../assets/logo.png")}
-            style={{ width: 28, height: 28, borderRadius: 8 }}
-            className="mt-1"
-            resizeMode="cover"
-          />
+          <View className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] items-center justify-center shadow-xs mt-1">
+            <Image
+              source={require("../../assets/logo.png")}
+              style={{ width: 20, height: 20, borderRadius: 5 }}
+              resizeMode="cover"
+            />
+          </View>
         )}
 
-        <View className={isUser ? "max-w-[80%] items-end" : "flex-1 items-start"}>
+        <View className={isUser ? "max-w-[82%] items-end" : "flex-1 items-start"}>
           {!isUser && (
-            <Text className="text-[10px] font-mono font-medium text-[#71717A] mb-1 ml-1 uppercase tracking-wider">
-              ALPHADEX // AI TUTOR
+            <Text className="text-[10px] font-bold text-indigo-600 mb-1 ml-1 uppercase tracking-wider">
+              Alphadex AI Tutor
             </Text>
           )}
 
           <View
-            className={`px-4 py-3 rounded-2xl ${isUser
-                ? "bg-white rounded-br-xs shadow-md shadow-white/10"
-                : "w-full bg-white rounded-bl-xs border border-[#E8E8E8] shadow-sm"
-              }`}
+            className={`px-4 py-3 rounded-2xl ${
+              isUser
+                ? "bg-[#0F172A] rounded-br-xs shadow-xs"
+                : "w-full bg-white rounded-bl-xs border border-black/[0.04] shadow-xs"
+            }`}
           >
             {isUser ? (
-              <Text className="text-sm leading-5 text-black font-medium">
+              <Text className="text-sm leading-5 text-white font-medium">
                 {item.content}
               </Text>
             ) : (
@@ -123,8 +127,9 @@ export default function AssistantScreen() {
           </View>
 
           <Text
-            className={`text-[10px] text-[#52525B] mt-1 font-mono ${isUser ? "mr-1 text-right" : "ml-1 text-left"
-              }`}
+            className={`text-[10px] text-[#94A3B8] mt-1 font-medium ${
+              isUser ? "mr-1 text-right" : "ml-1 text-left"
+            }`}
           >
             {formatTime(item.created_at)}
           </Text>
@@ -138,20 +143,21 @@ export default function AssistantScreen() {
 
     return (
       <View className="mb-4 flex-row items-start gap-2 px-4 justify-start">
-        <Image
-          source={require("../../assets/logo.png")}
-          style={{ width: 28, height: 28, borderRadius: 8 }}
-          className="mt-1"
-          resizeMode="cover"
-        />
+        <View className="w-8 h-8 rounded-xl bg-white border border-black/[0.06] items-center justify-center shadow-xs mt-1">
+          <Image
+            source={require("../../assets/logo.png")}
+            style={{ width: 20, height: 20, borderRadius: 5 }}
+            resizeMode="cover"
+          />
+        </View>
         <View className="flex-1 items-start">
-          <Text className="text-[10px] font-mono font-medium text-[#71717A] mb-1 ml-1 uppercase tracking-wider">
-            ALPHADEX // AI TUTOR
+          <Text className="text-[10px] font-bold text-indigo-600 mb-1 ml-1 uppercase tracking-wider">
+            Alphadex AI Tutor
           </Text>
-          <View className="px-4 py-2.5 bg-white rounded-2xl rounded-bl-xs border border-[#E8E8E8] flex-row gap-2 items-center shadow-sm">
-            <ActivityIndicator size="small" color="#FF6B35" />
-            <Text className="text-xs text-[#71717A] font-mono">
-              Computing response...
+          <View className="px-4 py-2.5 bg-white rounded-2xl rounded-bl-xs border border-black/[0.04] flex-row gap-2 items-center shadow-xs">
+            <ActivityIndicator size="small" color="#4F46E5" />
+            <Text className="text-xs text-[#64748B] font-medium">
+              Formulating explanation...
             </Text>
           </View>
         </View>
@@ -180,25 +186,26 @@ export default function AssistantScreen() {
   return (
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
-        {/* Swiss Minimalist Header */}
-        <View className="h-14 border-b border-white/10 px-5 flex-row items-center justify-between bg-black/40 backdrop-blur-md">
+        {/* Soft Modern Bento Header */}
+        <View className="h-14 border-b border-black/[0.04] px-5 flex-row items-center justify-between bg-[#F9F9FB]/90">
           <View className="flex-row items-center gap-2.5">
-            <Image
-              source={require("../../assets/logo.png")}
-              style={{ width: 28, height: 28, borderRadius: 8 }}
-              resizeMode="cover"
-            />
+            <View className="w-8 h-8 rounded-xl bg-white border border-black/[0.04] items-center justify-center shadow-xs">
+              <Image
+                source={require("../../assets/logo.png")}
+                style={{ width: 20, height: 20, borderRadius: 5 }}
+                resizeMode="cover"
+              />
+            </View>
             <View>
               <View className="flex-row items-center gap-1.5">
-                <Text className="text-sm font-bold text-white tracking-wide">
+                <Text className="text-sm font-extrabold text-[#0F172A] tracking-tight">
                   AI Study Guide
                 </Text>
-                <Text className="text-[10px] font-mono text-[#52525B]">02</Text>
               </View>
               <View className="flex-row items-center gap-1.5">
-                <View className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400" />
-                <Text className="text-[10px] text-emerald-400 font-mono font-semibold uppercase tracking-wider">
-                  Live · Context-Aware
+                <View className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <Text className="text-[10px] text-emerald-600 font-bold tracking-wide">
+                  Live Context-Aware Tutor
                 </Text>
               </View>
             </View>
@@ -206,10 +213,10 @@ export default function AssistantScreen() {
 
           <AnimatedPressable
             onPress={refresh}
-            className="w-8 h-8 rounded-full bg-white/5 border border-white/10 items-center justify-center active:bg-white/15"
+            className="w-8 h-8 rounded-full bg-white border border-black/[0.04] items-center justify-center active:bg-slate-50 shadow-xs"
             hitSlop={8}
           >
-            <RefreshCw size={14} color="#A1A1AA" strokeWidth={1.8} />
+            <RefreshCw size={13} color="#64748B" strokeWidth={1.8} />
           </AnimatedPressable>
         </View>
 
@@ -220,40 +227,39 @@ export default function AssistantScreen() {
           {/* Main Content Area */}
           {isLoading && messages.length === 0 ? (
             <View className="flex-1 items-center justify-center">
-              <ActivityIndicator size="large" color="#FFFFFF" />
-              <Text className="text-[#71717A] text-xs font-mono mt-3">
+              <ActivityIndicator size="large" color="#0F172A" />
+              <Text className="text-[#64748B] text-xs font-medium mt-3">
                 Connecting to tutor engine...
               </Text>
             </View>
           ) : messages.length === 0 ? (
             <View className="flex-1 items-center justify-center px-6">
-              <View className="w-16 h-16 rounded-2xl bg-[#FAF7F2] items-center justify-center mb-4 shadow-lg overflow-hidden border border-white/20">
-                <Image
-                  source={require("../../assets/logo.png")}
-                  style={{ width: 64, height: 64, borderRadius: 16 }}
-                  resizeMode="cover"
-                />
-              </View>
-              <Text className="text-base font-bold text-white text-center tracking-tight">
-                Ask anything about your study stream
-              </Text>
-              <Text className="text-xs text-[#71717A] text-center mt-1.5 max-w-[280px] leading-relaxed">
-                Trained on technical transcripts and your curated interests.
-              </Text>
+              {/* Central Tutor Bento Card */}
+              <BentoCard variant="lavender" className="p-6 items-center w-full max-w-[340px] mb-5">
+                <View className="w-14 h-14 rounded-2xl bg-white items-center justify-center mb-3 shadow-xs border border-black/[0.04]">
+                  <Sparkles size={24} color="#4F46E5" />
+                </View>
+                <Text className="text-base font-extrabold text-[#0F172A] text-center tracking-tight">
+                  Ask anything about your study stream
+                </Text>
+                <Text className="text-xs text-[#64748B] text-center mt-1 leading-relaxed">
+                  Trained on transcripts, quizzes, and your curated interests.
+                </Text>
+              </BentoCard>
 
-              {/* Swiss Quick Prompt Starters */}
-              <View className="mt-6 w-full max-w-[340px] gap-2">
+              {/* Quick Prompt Starters */}
+              <View className="w-full max-w-[340px] gap-2">
                 {SUGGESTED_PROMPTS.map((prompt, i) => (
-                  <AnimatedPressable
+                  <Pressable
                     key={i}
                     onPress={() => handleSend(prompt)}
-                    className="bg-[#0E0E14]/80 border border-white/10 rounded-xl px-4 py-2.5 flex-row items-center justify-between active:bg-white/10"
+                    className="bg-white border border-black/[0.04] rounded-2xl px-4 py-3 flex-row items-center justify-between active:bg-slate-50 shadow-xs"
                   >
-                    <Text className="text-xs font-medium text-[#E4E4E7]">
+                    <Text className="text-xs font-semibold text-[#0F172A]">
                       {prompt}
                     </Text>
-                    <SendHorizontal size={13} color="#FFFFFF" strokeWidth={1.8} />
-                  </AnimatedPressable>
+                    <SendHorizontal size={13} color="#4F46E5" strokeWidth={2} />
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -276,10 +282,10 @@ export default function AssistantScreen() {
 
           {/* Error Banner with Retry */}
           {error && (
-            <View className="mx-4 mb-2 p-3 bg-[#1F1212]/90 border border-red-500/30 rounded-xl flex-row items-center justify-between">
+            <View className="mx-4 mb-2 p-3 bg-rose-50 border border-rose-200 rounded-2xl flex-row items-center justify-between">
               <View className="flex-row items-center gap-2 flex-1 mr-2">
-                <AlertCircle size={15} color="#F87171" strokeWidth={1.8} />
-                <Text className="text-xs text-red-300 flex-1" numberOfLines={2}>
+                <AlertCircle size={15} color="#E11D48" strokeWidth={1.8} />
+                <Text className="text-xs text-rose-700 flex-1" numberOfLines={2}>
                   {error}
                 </Text>
               </View>
@@ -287,55 +293,55 @@ export default function AssistantScreen() {
                 <AnimatedPressable
                   onPress={retry}
                   disabled={isSending}
-                  className="bg-[#2B1717] border border-red-500/30 px-2.5 py-1 rounded-md flex-row items-center gap-1"
+                  className="bg-white border border-rose-200 px-2.5 py-1 rounded-xl flex-row items-center gap-1"
                 >
-                  <RotateCw size={11} color="#F87171" />
-                  <Text className="text-[11px] font-semibold text-red-300">
+                  <RotateCw size={11} color="#E11D48" />
+                  <Text className="text-[11px] font-bold text-rose-700">
                     Retry
                   </Text>
                 </AnimatedPressable>
                 <AnimatedPressable
                   onPress={clearError}
-                  className="p-1 rounded-md active:bg-white/10"
+                  className="p-1 rounded-md active:bg-rose-100"
                   hitSlop={8}
                 >
-                  <X size={14} color="#71717A" />
+                  <X size={14} color="#64748B" />
                 </AnimatedPressable>
               </View>
             </View>
           )}
 
-          {/* Glassmorphic Input Composer */}
+          {/* Soft Bento Input Composer */}
           <View
             style={{ paddingBottom: composerBottomPadding }}
-            className="border-t border-white/10 bg-black/60 backdrop-blur-md px-4 pt-3 flex-row items-center gap-2.5"
+            className="border-t border-black/[0.04] bg-white/95 px-4 pt-3 flex-row items-center gap-2.5 shadow-sm"
           >
             <TextInput
               value={inputText}
               onChangeText={setInputText}
               placeholder="Ask anything or request a summary..."
-              placeholderTextColor="#71717A"
+              placeholderTextColor="#94A3B8"
               returnKeyType="send"
               onSubmitEditing={() => handleSend()}
               editable={!isSending}
-              className="flex-1 bg-[#12121A] rounded-full px-4 py-2.5 text-sm text-[#F5F5F7] border border-white/15"
+              className="flex-1 bg-slate-50 rounded-2xl px-4 py-2.5 text-sm text-[#0F172A] border border-black/[0.06] font-medium"
             />
 
             <Pressable
               onPress={() => handleSend()}
               disabled={!inputText.trim() || isSending}
-              className={`w-9 h-9 rounded-full items-center justify-center active:opacity-75 ${
+              className={`w-9 h-9 rounded-2xl items-center justify-center active:opacity-75 shadow-xs ${
                 inputText.trim() && !isSending
-                  ? "bg-white"
-                  : "bg-[#181820] opacity-50"
+                  ? "bg-[#0F172A]"
+                  : "bg-slate-200 opacity-60"
               }`}
             >
               {isSending ? (
-                <ActivityIndicator size="small" color="#000000" />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <SendHorizontal
-                  size={16}
-                  color={inputText.trim() ? "#000000" : "#71717A"}
+                  size={15}
+                  color={inputText.trim() ? "#FFFFFF" : "#94A3B8"}
                   strokeWidth={2}
                 />
               )}

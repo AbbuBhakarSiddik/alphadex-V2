@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text } from "react-native";
+import { View, Text, Platform } from "react-native";
 
 type Props = {
   icon: React.ComponentType<any>;
@@ -11,16 +11,29 @@ type Props = {
 
 export function StatCard({ icon: Icon, value, label, delta, deltaPositive = true }: Props) {
   return (
-    <View className="bg-white rounded-2xl p-4 shadow-sm shadow-gray-200/60 flex-1 border border-[#E8E8E8]">
-      <View className="w-10 h-10 rounded-xl bg-[#FFF5F0] items-center justify-center mb-3">
-        <Icon size={20} color="#FF6B35" strokeWidth={1.5} />
+    <View
+      className="bg-white rounded-3xl p-4 flex-1 border border-black/[0.04]"
+      style={Platform.select({
+        ios: {
+          shadowColor: "#0F172A",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.04,
+          shadowRadius: 8,
+        },
+        android: {
+          elevation: 2,
+        },
+      })}
+    >
+      <View className="w-10 h-10 rounded-2xl bg-indigo-50 items-center justify-center mb-3 border border-indigo-100/50">
+        <Icon size={18} color="#4F46E5" strokeWidth={1.8} />
       </View>
-      <Text className="text-2xl font-bold text-[#1A1A1A]">{value}</Text>
-      <Text className="text-xs text-gray-500 mt-0.5">{label}</Text>
+      <Text className="text-2xl font-extrabold text-[#0F172A] tracking-tight">{value}</Text>
+      <Text className="text-xs text-[#64748B] mt-0.5 font-medium">{label}</Text>
       {delta ? (
         <Text
-          className={`text-xs font-medium mt-1 ${
-            deltaPositive ? "text-[#10B981]" : "text-[#F72C25]"
+          className={`text-xs font-bold mt-1.5 ${
+            deltaPositive ? "text-emerald-600" : "text-rose-500"
           }`}
         >
           {delta}

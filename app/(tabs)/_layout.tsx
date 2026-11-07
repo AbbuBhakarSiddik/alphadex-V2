@@ -17,7 +17,7 @@ interface TabBarIconProps {
 function TabBarIcon({ Icon, color, focused }: TabBarIconProps) {
   return (
     <View style={styles.iconContainer}>
-      <Icon color={color} size={20} strokeWidth={focused ? 2.2 : 1.8} />
+      <Icon color={color} size={20} strokeWidth={focused ? 2.3 : 1.8} />
       {focused && <View style={styles.activeIndicator} />}
     </View>
   );
@@ -28,46 +28,55 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
   const bottomInset = insets.bottom > 0 ? insets.bottom : 8;
-  const tabHeight = 52 + bottomInset;
+  const tabHeight = 54 + bottomInset;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: "#FFFFFF",
-        tabBarInactiveTintColor: "#71717A",
+        tabBarActiveTintColor: "#0F172A",
+        tabBarInactiveTintColor: "#94A3B8",
         tabBarStyle: {
           position: "absolute",
           bottom: 0,
           left: 0,
           right: 0,
           backgroundColor:
-            Platform.OS === "ios" ? "rgba(8, 8, 10, 0.65)" : "rgba(8, 8, 10, 0.92)",
+            Platform.OS === "ios"
+              ? "rgba(255, 255, 255, 0.90)"
+              : "#FFFFFF",
           borderTopWidth: 1,
-          borderTopColor: "rgba(255, 255, 255, 0.1)",
+          borderTopColor: "rgba(15, 23, 42, 0.06)",
           height: tabHeight,
           paddingBottom: bottomInset,
           paddingTop: 6,
-          elevation: 0,
+          elevation: 8,
+          shadowColor: "#0F172A",
+          shadowOffset: { width: 0, height: -3 },
+          shadowOpacity: 0.04,
+          shadowRadius: 10,
         },
         tabBarBackground: () => (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
+            {Platform.OS === "ios" && (
+              <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
+            )}
             <View style={styles.tabBarTopBorder} />
           </View>
         ),
         tabBarLabelStyle: {
           fontSize: 10,
           fontWeight: "600",
-          letterSpacing: 0.3,
+          letterSpacing: 0.2,
+          marginTop: 2,
         },
       }}
     >
       <Tabs.Screen
         name="feed"
         options={{
-          title: "Feed",
+          title: "Home",
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon Icon={Home} color={color} focused={focused} />
           ),
@@ -76,7 +85,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: "Search",
+          title: "Paths",
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon Icon={Search} color={color} focused={focused} />
           ),
@@ -94,7 +103,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="global-chat"
         options={{
-          title: "Chat",
+          title: "Community",
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon Icon={MessageCircle} color={color} focused={focused} />
           ),
@@ -129,20 +138,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   activeIndicator: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#FFFFFF",
-    marginTop: 4,
-    shadowColor: "#FFFFFF",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.7,
-    shadowRadius: 2,
-    elevation: 2,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "#0F172A",
+    marginTop: 3,
   },
   tabBarTopBorder: {
     height: 1,
     width: "100%",
-    backgroundColor: "rgba(255, 255, 255, 0.15)",
+    backgroundColor: "rgba(15, 23, 42, 0.05)",
   },
 });

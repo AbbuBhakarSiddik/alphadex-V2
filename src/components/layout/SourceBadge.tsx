@@ -9,9 +9,9 @@ type Props = {
 export function SourceBadge({ source }: Props) {
   if (source === "youtube") {
     return (
-      <View className="flex-row items-center gap-1.5 bg-[#1F1212] border border-[#3B1A1A] rounded-full px-2.5 py-0.5 self-start">
+      <View className="flex-row items-center gap-1.5 bg-rose-50 border border-rose-200/60 rounded-full px-2.5 py-0.5 self-start shadow-xs">
         <CirclePlay size={11} color="#EF4444" strokeWidth={2} />
-        <Text className="text-[10px] font-semibold text-red-400 uppercase tracking-wider">
+        <Text className="text-[10px] font-bold text-rose-700 uppercase tracking-wider">
           YouTube
         </Text>
       </View>
@@ -19,9 +19,9 @@ export function SourceBadge({ source }: Props) {
   }
 
   return (
-    <View className="flex-row items-center gap-1.5 bg-[#1A1A1A] border border-[#27272A] rounded-full px-2.5 py-0.5 self-start">
-      <Newspaper size={11} color="#A1A1AA" strokeWidth={2} />
-      <Text className="text-[10px] font-semibold text-[#A1A1AA] uppercase tracking-wider">
+    <View className="flex-row items-center gap-1.5 bg-indigo-50 border border-indigo-100 rounded-full px-2.5 py-0.5 self-start shadow-xs">
+      <Newspaper size={11} color="#4F46E5" strokeWidth={2} />
+      <Text className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">
         Article
       </Text>
     </View>
