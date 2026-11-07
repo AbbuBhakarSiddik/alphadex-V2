@@ -12,12 +12,14 @@ const RECENCY_HALF_LIFE_HOURS = 48;
 
 /**
  * Escapes special regex characters and checks for whole-word boundary match.
- * Prevents substring false positives (e.g. topic 'ai' matching 'chair' or 'art' matching 'particle').
+ * Uses Unicode-aware lookarounds (?<![\p{L}\p{N}_])...(?![\p{L}\p{N}_]) with 'u' flag.
+ * Prevents substring false positives (e.g. topic 'ai' matching 'chair' or 'art' matching 'particle')
+ * while correctly matching symbols like 'C++', 'C#', '.NET' and non-ASCII scripts.
  */
 export function matchesWordBoundary(text: string, keyword: string): boolean {
   if (!text || !keyword) return false;
   const escaped = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu");
   return regex.test(text);
 }
 

@@ -34,7 +34,7 @@ type ContentRow = {
 function matchesWordBoundary(text: string, keyword: string): boolean {
   if (!text || !keyword) return false;
   const escaped = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu");
   return regex.test(text);
 }
 
@@ -191,14 +191,6 @@ async function ingestYouTube(
         }
       }
     } catch (_err) {
-      continue;
-    }
-  }
-}
-        }
-      }
-    } catch (_err) {
-      // Best-effort ingestion — one failed channel shouldn't break the feed
       continue;
     }
   }

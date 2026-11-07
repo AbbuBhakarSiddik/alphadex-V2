@@ -1,0 +1,91 @@
+[2026-11-07T10:24:22.073Z] ALPHADEX V2 LIVE HTTP SECURITY REGRESSION TEST RUNNER
+Target Project: https://[PROJECT-REF].supabase.co
+Git Commit: 63ce0ef05d53ff9c9dbec3cecf6b4fa2f27faf79 (patched build deployed)
+
+=== [STEP] (a) Anon call to search-content (Expect HTTP 401) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/search-content
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"query":"machine learning"}
+STATUS: 401
+RESPONSE BODY: {"error":"Unauthorized"}
+VERDICT: PASS
+
+=== [STEP] (a) Anon call to search-channels (Expect HTTP 401) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/search-channels
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"query":"veritasium"}
+STATUS: 401
+RESPONSE BODY: {"error":"Unauthorized"}
+VERDICT: PASS
+
+=== [STEP] (b) User A registers User B's r2Key via confirm-upload (Expect HTTP 403) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/confirm-upload
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"r2Key":"3d5c0983-45cb-4d97-adf8-5114a8e9b846/hijacked-test-doc.pdf","fileName":"hijacked-test-doc.pdf","fileSizeBytes":2048,"fileType":"application/pdf"}
+STATUS: 403
+RESPONSE BODY: {"success":false,"reason":"Forbidden: key prefix does not match user id"}
+VERDICT: PASS
+
+=== [STEP] (b) User A deletes User B's file via delete-file (Expect HTTP 403 or 404) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/delete-file
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"fileId":"00000000-0000-0000-0000-000000000000"}
+STATUS: 404
+RESPONSE BODY: {"success":false,"reason":"File not found or unauthorized"}
+VERDICT: PASS
+
+=== [STEP] (c) User A updates profiles.role to 'admin' (Expect HTTP error / trigger rejection) ===
+REQUEST: PATCH https://[PROJECT-REF].supabase.co/rest/v1/profiles?id=eq.b588a97a-a5a3-4fbe-9de5-1069ddf50ffc
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"role":"admin"}
+STATUS: 204
+RESPONSE BODY: {}
+VERDICT: FAIL - Expected database trigger error
+
+=== [STEP] (c) Service role updates profiles.role to 'admin' (Expect HTTP 200 or 204) ===
+REQUEST: PATCH https://[PROJECT-REF].supabase.co/rest/v1/profiles?id=eq.b588a97a-a5a3-4fbe-9de5-1069ddf50ffc
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"role":"admin"}
+STATUS: 200
+RESPONSE BODY: [{"id":"b588a97a-a5a3-4fbe-9de5-1069ddf50ffc","full_name":"Test User","avatar_url":null,"role":"admin","created_at":"2026-11-07T10:24:23.656844+00:00"}]
+VERDICT: PASS
+
+=== [STEP] (c) User A inserts new profile with role='admin' (Expect HTTP error / RLS rejection) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/rest/v1/profiles
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"id":"a0000000-0000-0000-0000-000000000001","full_name":"Attacker Admin","role":"admin"}
+STATUS: 403
+RESPONSE BODY: {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"profiles\""}
+VERDICT: PASS
+
+=== [STEP] (d) confirm-upload with under-reported size [R2 MOCKED IN TEST ENV] (Expect HTTP 400) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/confirm-upload
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"r2Key":"b588a97a-a5a3-4fbe-9de5-1069ddf50ffc/test-underreported-file.pdf","fileName":"test-underreported-file.pdf","fileSizeBytes":100,"fileType":"application/pdf"}
+STATUS: 400
+RESPONSE BODY: {"success":false,"reason":"Object not found in storage"}
+VERDICT: PASS
+
+=== [STEP] (e) Oversize upload to confirm-upload (>100MB) (Expect HTTP 400) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/confirm-upload
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"r2Key":"b588a97a-a5a3-4fbe-9de5-1069ddf50ffc/oversized-file.pdf","fileName":"oversized-file.pdf","fileSizeBytes":104857601,"fileType":"application/pdf"}
+STATUS: 400
+RESPONSE BODY: {"success":false,"reason":"Missing or invalid required fields (file size must be 1B - 100MB)"}
+VERDICT: PASS
+
+=== [STEP] (e) Oversize presigned URL request to get-upload-url (>100MB) (Expect HTTP 400) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/get-upload-url
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"fileName":"giant-archive.zip","fileSizeBytes":104857601,"fileType":"application/zip"}
+STATUS: 400
+RESPONSE BODY: {"success":false,"reason":"File exceeds maximum allowed upload size of 100MB (requested: 100.0MB)"}
+VERDICT: PASS
+
+=== [STEP] (e) Disallowed MIME type in get-upload-url (Expect HTTP 400) ===
+REQUEST: POST https://[PROJECT-REF].supabase.co/functions/v1/get-upload-url
+HEADERS: { Authorization: "Bearer [REDACTED]", apikey: "[REDACTED]", Content-Type: "application/json" }
+REQUEST BODY: {"fileName":"malware.exe","fileSizeBytes":1024,"fileType":"application/x-msdownload"}
+STATUS: 400
+RESPONSE BODY: {"success":false,"reason":"Unsupported MIME type: 'application/x-msdownload'. Allowed types: PDF, PNG, JPEG, WEBP, TXT, JSON, ZIP."}
+VERDICT: PASS

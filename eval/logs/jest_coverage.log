@@ -1,6 +1,34 @@
+[2026-11-07T15:02:04+05:30] commit 63ce0ef05d53ff9c9dbec3cecf6b4fa2f27faf79 (working tree patched)
+Command: npx jest --coverage --verbose
+
+PASS src/features/feed/__tests__/scoring.test.ts (21.894 s)
+  scoreContentItem
+    √ gives a recent item a higher recency contribution than an old one (13 ms)
+    √ clamps future dates to ageHours = 0 (prevents exponential score explosion) (2 ms)
+    √ boosts items from followed channels (1 ms)
+    √ scales the followed-channel boost with priority (8 ms)
+    √ boosts items matching interest topics (13 ms)
+    √ enforces whole word boundary matching (no false substring matches) (6 ms)
+    √ correctly matches programming symbols with punctuation ('C++', 'C#', '.NET') (66 ms)
+    √ correctly matches non-ASCII topics with Unicode letters (18 ms)
+    √ counts distinct matched topics only once (3 ms)
+    √ gives a small boost for channels the user has liked before, even if unfollowed (43 ms)
+  rankFeed
+    √ sorts items by score descending (4 ms)
+    √ breaks score ties by published date descending (newer first) (1 ms)
+    √ handles edge cases in matchesWordBoundary and filterCandidatePool (5 ms)
+    √ breaks exact score and date ties deterministically by item ID ascending (67 ms)
+  filterCandidatePool
+    √ retains items matching followed channels or interest topics via word boundaries (5 ms)
+
 ------------|---------|----------|---------|---------|-------------------
 File        | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
 ------------|---------|----------|---------|---------|-------------------
-All files   |   92.85 |     77.5 |     100 |   97.43 |                   
- scoring.ts |   92.85 |     77.5 |     100 |   97.43 | 116               
+All files   |     100 |     87.5 |     100 |     100 |                   
+ scoring.ts |     100 |     87.5 |     100 |     100 | 41-60,78,115-116  
 ------------|---------|----------|---------|---------|-------------------
+Test Suites: 1 passed, 1 total
+Tests:       15 passed, 15 total
+Snapshots:   0 total
+Time:        33.346 s
+Ran all test suites.

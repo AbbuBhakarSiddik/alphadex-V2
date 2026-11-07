@@ -11,6 +11,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AwsClient } from "https://esm.sh/aws4fetch@1.0.18";
 import { corsHeaders } from "../_shared/cors.ts";
 
+const MAX_PER_FILE_BYTES = 100 * 1024 * 1024; // 100 MB per-file upload cap
+
 function verifyMagicBytes(bytes: Uint8Array, declaredType: string): boolean {
   if (bytes.length < 4) return false;
   const lower = declaredType.toLowerCase();
@@ -99,9 +101,9 @@ serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const { r2Key, fileName, fileSizeBytes, fileType } = body;
 
-    if (!r2Key || !fileName || typeof fileSizeBytes !== "number" || fileSizeBytes <= 0) {
+    if (!r2Key || !fileName || typeof fileSizeBytes !== "number" || fileSizeBytes <= 0 || fileSizeBytes > MAX_PER_FILE_BYTES) {
       return new Response(
-        JSON.stringify({ success: false, reason: "Missing or invalid required fields" }),
+        JSON.stringify({ success: false, reason: "Missing or invalid required fields (file size must be 1B - 100MB)" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

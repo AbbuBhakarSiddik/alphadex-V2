@@ -116,6 +116,46 @@ describe("scoreContentItem", () => {
 
     // Chair has 0 topic boost (+0), AI item has topic boost (+8)
     expect(aiScore - chairScore).toBe(8);
+
+    // Topic 'art' must not match 'particle'
+    const particleItem = makeItem({ title: "Subatomic particle physics lecture", description: "CERN" });
+    const artItem = makeItem({ title: "Modern art history and exhibition", description: "Gallery" });
+
+    const particleScore = scoreContentItem({
+      item: particleItem,
+      ...baseContext,
+      interestTopics: ["art"],
+    });
+    const artScore = scoreContentItem({
+      item: artItem,
+      ...baseContext,
+      interestTopics: ["art"],
+    });
+
+    expect(particleScore).toBe(40); // 0 topic boost
+    expect(artScore).toBe(48); // +8 topic boost
+  });
+
+  it("correctly matches programming symbols with punctuation ('C++', 'C#', '.NET')", () => {
+    // C++
+    expect(matchesWordBoundary("Learn C++ for game development", "C++")).toBe(true);
+    expect(matchesWordBoundary("Learn C++20 for systems programming", "C++")).toBe(false); // followed by number
+
+    // C#
+    expect(matchesWordBoundary("Building apps in C# and .NET", "C#")).toBe(true);
+    expect(matchesWordBoundary("C# programming guide", "C#")).toBe(true);
+
+    // .NET
+    expect(matchesWordBoundary("Modern .NET 8 microservices", ".NET")).toBe(true);
+    expect(matchesWordBoundary("ASP.NET Core Web APIs", ".NET")).toBe(false); // preceded by letters 'ASP'
+  });
+
+  it("correctly matches non-ASCII topics with Unicode letters", () => {
+    expect(matchesWordBoundary("Willkommen in München heute!", "München")).toBe(true);
+    expect(matchesWordBoundary("Un bon café le matin", "café")).toBe(true);
+    expect(matchesWordBoundary("これは 日本語 のチュートリアルです", "日本語")).toBe(true);
+    expect(matchesWordBoundary("Уроки русского языка онлайн", "русский")).toBe(false); // suffix different
+    expect(matchesWordBoundary("Курс русский язык для начинающих", "русский")).toBe(true);
   });
 
   it("counts distinct matched topics only once", () => {
@@ -164,15 +204,25 @@ describe("rankFeed", () => {
   });
 
   it("breaks score ties by published date descending (newer first)", () => {
-    const oldDate = new Date(Date.now() - 1000 * 60 * 60 * 200).toISOString();
-    const olderDate = new Date(Date.now() - 1000 * 60 * 60 * 300).toISOString();
+    // Both items are 10+ years old so recency decay scores round to 0.00, causing an exact score tie (0 == 0)
+    const tenYearsAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 365 * 10).toISOString();
+    const nineYearsAgo = new Date(Date.now() - 1000 * 60 * 60 * 24 * 365 * 9).toISOString();
 
-    // Both have 0 recency decay difference if we artificially align score or use same age
-    const item1 = makeItem({ id: "older-item", published_at: olderDate, title: "Same" });
-    const item2 = makeItem({ id: "newer-item", published_at: oldDate, title: "Same" });
+    const itemOlder = makeItem({ id: "older-item", published_at: tenYearsAgo, title: "Same" });
+    const itemNewer = makeItem({ id: "newer-item", published_at: nineYearsAgo, title: "Same" });
 
-    const ranked = rankFeed([item1, item2], baseContext);
+    const ranked = rankFeed([itemOlder, itemNewer], baseContext);
     expect(ranked[0].item.id).toBe("newer-item");
+    expect(ranked[1].item.id).toBe("older-item");
+  });
+
+  it("handles edge cases in matchesWordBoundary and filterCandidatePool", () => {
+    expect(matchesWordBoundary("", "test")).toBe(false);
+    expect(matchesWordBoundary("hello", "")).toBe(false);
+
+    // Empty filter candidates
+    const item = makeItem();
+    expect(filterCandidatePool([item], [], new Set())).toEqual([item]);
   });
 
   it("breaks exact score and date ties deterministically by item ID ascending", () => {

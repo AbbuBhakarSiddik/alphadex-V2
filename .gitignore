@@ -41,3 +41,13 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# test coverage
+coverage/
+
+# documentation scripts and binary docs
+*.docx
+build_full_documentation_docx.py
+
+# supabase cli temporary cache
+supabase/.temp/

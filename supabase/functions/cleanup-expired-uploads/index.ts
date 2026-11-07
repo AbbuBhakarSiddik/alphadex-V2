@@ -27,6 +27,15 @@ serve(async (req: Request) => {
       );
     }
 
+    // Protection: Restrict execution strictly to service_role callers (e.g. pg_cron or admin webhook)
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader || authHeader !== `Bearer ${supabaseServiceKey}`) {
+      return new Response(
+        JSON.stringify({ success: false, reason: "Unauthorized: maintenance worker restricted to service_role" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
 
     // 1. Fetch expired pending reservations

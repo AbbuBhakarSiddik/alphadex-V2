@@ -17,8 +17,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 
 const MAX_ATTACHMENT_SIZE_BYTES = 3 * 1024 * 1024; // 3MB attachment cap
 const MAX_CHAT_MESSAGE_LENGTH = 2000; // 2,000 character chat text cap
-const MAX_DECOMPRESSED_STREAM_SIZE = 10 * 1024 * 1024; // 10MB decompression bomb cap
-const MAX_DECOMPRESSION_TIME_MS = 500; // 500ms decompression timeout
+const MAX_DECOMPRESSED_STREAM_SIZE = 10 * 1024 * 1024; // 10MB streaming decompression cap (bomb protection)
 const MAX_EXTRACTED_TEXT_LENGTH = 50000; // 50k character max extracted text
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
@@ -78,23 +77,61 @@ function isPdf(bytes: Uint8Array): boolean {
   return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
 }
 
-function extractPdfText(bytes: Uint8Array): string {
-  const startTime = Date.now();
+function decodePdfHexString(hex: string): string {
+  let str = "";
+  const cleanHex = hex.replace(/\s+/g, "");
+  for (let i = 0; i < cleanHex.length; i += 2) {
+    const code = parseInt(cleanHex.substring(i, i + 2), 16);
+    if (!isNaN(code) && code >= 32 && code <= 126) {
+      str += String.fromCharCode(code);
+    }
+  }
+  return str;
+}
+
+function extractTextFromPdfContent(content: string): string {
+  let extracted = "";
+  const btMatches = content.matchAll(/BT[\s\S]*?ET/g);
+  for (const bt of btMatches) {
+    const block = bt[0];
+
+    // 1. Literal strings: (text)
+    const strMatches = block.matchAll(/\((.*?)\)/g);
+    for (const sm of strMatches) {
+      if (sm[1]) {
+        extracted += sm[1] + " ";
+      }
+    }
+
+    // 2. Hex strings: <48656c6c6f>
+    const hexMatches = block.matchAll(/<([0-9a-fA-F]+)>/g);
+    for (const hm of hexMatches) {
+      if (hm[1]) {
+        extracted += decodePdfHexString(hm[1]) + " ";
+      }
+    }
+
+    if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
+  }
+  return extracted;
+}
+
+export function extractPdfText(bytes: Uint8Array): string {
   const textDecoder = new TextDecoder("latin1");
   const raw = textDecoder.decode(bytes);
 
+  // Check for unsupported compression filters (fail closed)
+  if (raw.includes("/Filter") && !raw.includes("/FlateDecode")) {
+    throw new Error("Unsupported PDF filter detected. Only standard uncompressed or FlateDecode PDFs are supported.");
+  }
+
   let extracted = "";
 
-  // 1. Process compressed streams: stream ... endstream
+  // 1. Process stream ... endstream blocks with streaming byte limit (bomb protection)
   const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
   let match: RegExpExecArray | null;
 
   while ((match = streamRegex.exec(raw)) !== null) {
-    if (Date.now() - startTime > MAX_DECOMPRESSION_TIME_MS) {
-      console.warn("PDF extraction timeout exceeded");
-      break;
-    }
-
     const rawStreamStr = match[1];
     const streamBytes = new Uint8Array(rawStreamStr.length);
     for (let i = 0; i < rawStreamStr.length; i++) {
@@ -103,40 +140,46 @@ function extractPdfText(bytes: Uint8Array): string {
 
     let streamContent = rawStreamStr;
     try {
-      const decompressed = pako.inflate(streamBytes);
-      if (decompressed.length <= MAX_DECOMPRESSED_STREAM_SIZE) {
-        streamContent = textDecoder.decode(decompressed);
+      // Chunked streaming inflate with output size limit
+      const inflator = new pako.Inflate();
+      let decompressedLength = 0;
+      const chunks: Uint8Array[] = [];
+
+      inflator.onData = (chunk: Uint8Array) => {
+        decompressedLength += chunk.length;
+        if (decompressedLength > MAX_DECOMPRESSED_STREAM_SIZE) {
+          throw new Error("Decompression bomb rejected: stream exceeds 10MB limit.");
+        }
+        chunks.push(chunk);
+      };
+
+      inflator.push(streamBytes, true);
+      if (inflator.err) {
+        throw new Error(inflator.msg || "Inflation error");
       }
-    } catch {
-      // Uncompressed stream fallback
+
+      // Combine chunks
+      const combined = new Uint8Array(decompressedLength);
+      let offset = 0;
+      for (const ch of chunks) {
+        combined.set(ch, offset);
+        offset += ch.length;
+      }
+      streamContent = textDecoder.decode(combined);
+    } catch (e: any) {
+      if (e?.message?.includes("Decompression bomb")) {
+        throw e;
+      }
+      // Stream is uncompressed or fallback
     }
 
-    const btMatches = streamContent.matchAll(/BT[\s\S]*?ET/g);
-    for (const bt of btMatches) {
-      const strMatches = bt[0].matchAll(/\((.*?)\)/g);
-      for (const sm of strMatches) {
-        if (sm[1]) {
-          extracted += sm[1] + " ";
-          if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
-        }
-      }
-      if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
-    }
+    extracted += extractTextFromPdfContent(streamContent);
+    if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
   }
 
-  // 2. Also inspect top-level uncompressed BT ... ET blocks if no streams matched
+  // 2. Also inspect top-level uncompressed BT ... ET blocks
   if (!extracted) {
-    const btMatches = raw.matchAll(/BT[\s\S]*?ET/g);
-    for (const bt of btMatches) {
-      const strMatches = bt[0].matchAll(/\((.*?)\)/g);
-      for (const sm of strMatches) {
-        if (sm[1]) {
-          extracted += sm[1] + " ";
-          if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
-        }
-      }
-      if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
-    }
+    extracted += extractTextFromPdfContent(raw);
   }
 
   return extracted
@@ -152,8 +195,7 @@ async function moderateText(
   const start = Date.now();
   try {
     const prompt = `You are an automated content moderation classifier. Evaluate the following message delimited by <user_input> tags for toxicity, harassment, sexually explicit content, or dangerous harm.
-You must respond ONLY with a valid JSON object matching this schema:
-{"verdict": "CLEAN" | "REJECT", "reason": string | null}
+You must respond ONLY with a valid JSON object matching the required schema.
 
 <user_input>
 ${escapeXml(text)}
@@ -167,6 +209,24 @@ ${escapeXml(text)}
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              verdict: {
+                type: "STRING",
+                enum: ["CLEAN", "REJECT"],
+              },
+              reason: {
+                type: "STRING",
+                nullable: true,
+              },
+            },
+            required: ["verdict"],
+          },
+        },
       }),
     });
 
@@ -186,20 +246,20 @@ ${escapeXml(text)}
     const resolvedModel = data.modelVersion || "gemini-flash-latest";
     const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
 
-    let parsed: { verdict?: string; reason?: string | null };
+    // Parse full JSON response directly without regex extraction
+    let parsed: any;
     try {
-      const jsonMatch = replyText.match(/\{[\s\S]*\}/);
-      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : replyText);
+      parsed = JSON.parse(replyText);
     } catch {
       return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
     }
 
-    if (parsed.verdict === "CLEAN") {
+    if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
       return { isClean: true, resolvedModel, latencyMs };
-    } else if (parsed.verdict === "REJECT") {
+    } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
       return { isClean: false, reason: parsed.reason || "Content violated safety guidelines", resolvedModel, latencyMs };
     } else {
-      return { isClean: false, reason: "Malformed non-standard verdict format", resolvedModel, latencyMs };
+      return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
     }
   } catch (err) {
     return {
@@ -220,8 +280,7 @@ async function moderateImage(
   try {
     const base64Data = uint8ArrayToBase64(bytes);
     const prompt = `You are an automated visual content moderation classifier. Evaluate this image for harmful, sexually explicit, adult, violent, or dangerous content.
-You must respond ONLY with a valid JSON object matching this schema:
-{"verdict": "CLEAN" | "REJECT", "reason": string | null}`;
+You must respond ONLY with a valid JSON object matching the required schema.`;
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiApiKey}`;
 
@@ -243,6 +302,24 @@ You must respond ONLY with a valid JSON object matching this schema:
             ],
           },
         ],
+        generationConfig: {
+          temperature: 0.0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              verdict: {
+                type: "STRING",
+                enum: ["CLEAN", "REJECT"],
+              },
+              reason: {
+                type: "STRING",
+                nullable: true,
+              },
+            },
+            required: ["verdict"],
+          },
+        },
       }),
     });
 
@@ -262,20 +339,19 @@ You must respond ONLY with a valid JSON object matching this schema:
     const resolvedModel = data.modelVersion || "gemini-flash-latest";
     const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
 
-    let parsed: { verdict?: string; reason?: string | null };
+    let parsed: any;
     try {
-      const jsonMatch = replyText.match(/\{[\s\S]*\}/);
-      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : replyText);
+      parsed = JSON.parse(replyText);
     } catch {
       return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
     }
 
-    if (parsed.verdict === "CLEAN") {
+    if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
       return { isClean: true, resolvedModel, latencyMs };
-    } else if (parsed.verdict === "REJECT") {
+    } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
       return { isClean: false, reason: parsed.reason || "Image violated safety guidelines", resolvedModel, latencyMs };
     } else {
-      return { isClean: false, reason: "Malformed non-standard verdict format", resolvedModel, latencyMs };
+      return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
     }
   } catch (err) {
     return {
@@ -380,9 +456,7 @@ serve(async (req: Request) => {
           model_name: textMod.resolvedModel,
           latency_ms: textMod.latencyMs,
         });
-      } catch (_logErr) {
-        // Logging fail-safe
-      }
+      } catch (_logErr) {}
 
       console.info(`[Moderation] Text model: ${textMod.resolvedModel}, clean: ${textMod.isClean}, latency: ${textMod.latencyMs}ms`);
 
@@ -447,8 +521,21 @@ serve(async (req: Request) => {
         detectedMime = "application/pdf";
         fileExt = "pdf";
 
-        // Extract PDF text with decompressed FlateDecode streams
-        const extractedText = extractPdfText(bytes);
+        // Extract PDF text with decompressed FlateDecode streams & bomb protection
+        let extractedText = "";
+        try {
+          extractedText = extractPdfText(bytes);
+        } catch (pdfErr: any) {
+          await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
+          return new Response(
+            JSON.stringify({
+              success: false,
+              reason: `PDF processing rejected: ${pdfErr?.message || "Invalid or hazardous PDF structure"}`,
+            }),
+            { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
         if (!extractedText || extractedText.length === 0) {
           // Strict FAIL-CLOSED security policy: unparseable/scanned PDFs cannot be moderated and are rejected
           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
