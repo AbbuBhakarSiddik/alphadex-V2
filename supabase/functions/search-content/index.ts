@@ -49,10 +49,10 @@ async function searchArxiv(query: string): Promise<UnifiedResult[]> {
 }
 
 async function searchContentItems(
-    service: ReturnType<typeof createClient>,
+    client: ReturnType<typeof createClient>,
     query: string
 ): Promise<UnifiedResult[]> {
-    const { data, error } = await service
+    const { data, error } = await client
         .from("content_items")
         .select("id, source, external_id, title, description, thumbnail_url, published_at")
         .textSearch("search_vector", query, { type: "plain", config: "english" })
@@ -80,6 +80,39 @@ serve(async (req) => {
     }
 
     try {
+        const authHeader = req.headers.get("Authorization");
+        if (!authHeader) {
+            return new Response(JSON.stringify({ error: "Unauthorized" }), {
+                status: 401,
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+
+        const supabaseUrl = Deno.env.get("SUPABASE_URL");
+        const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+        if (!supabaseUrl || !supabaseAnonKey) {
+            return new Response(JSON.stringify({ error: "Server misconfiguration" }), {
+                status: 500,
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+
+        const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+            global: { headers: { Authorization: authHeader } },
+        });
+
+        const {
+            data: { user },
+            error: userError,
+        } = await userClient.auth.getUser();
+
+        if (userError || !user) {
+            return new Response(JSON.stringify({ error: "Unauthorized" }), {
+                status: 401,
+                headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+        }
+
         const { query } = await req.json();
         if (!query || typeof query !== "string" || !query.trim()) {
             return new Response(JSON.stringify({ error: "Query is required" }), {
@@ -88,13 +121,8 @@ serve(async (req) => {
             });
         }
 
-        const serviceClient = createClient(
-            Deno.env.get("SUPABASE_URL")!,
-            Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-        );
-
         const [contentResults, paperResults] = await Promise.all([
-            searchContentItems(serviceClient, query),
+            searchContentItems(userClient, query),
             searchArxiv(query),
         ]);
 
