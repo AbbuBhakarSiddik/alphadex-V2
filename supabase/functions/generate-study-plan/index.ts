@@ -2,7 +2,8 @@
 // Deploy with: supabase functions deploy generate-study-plan
 // Requires secrets:
 //   GEMINI_API_KEY
-// Injected automatically: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+// Injected automatically:
+//   SUPABASE_URL, SUPABASE_ANON_KEY
 
 declare const Deno: any;
 
@@ -12,7 +13,17 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
 
-const REQUEST_TIMEOUT_MS = 25000;
+const REQUEST_TIMEOUT_MS = 15000;
+const MAX_STUDY_GOAL_LENGTH = 500; // 500 character study goal cap
+
+function escapeXml(unsafe: string): string {
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
 
 async function fetchWithTimeout(
   url: string,
@@ -28,14 +39,12 @@ async function fetchWithTimeout(
   }
 }
 
-function cleanJsonResponse(rawText: string): string {
-  let text = rawText.trim();
-  // Remove markdown code block fences if present
-  if (text.startsWith("```")) {
-    text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
-  }
-  return text;
-}
+type StudySession = {
+  title: string;
+  topic: string;
+  scheduled_date: string;
+  duration_minutes: number;
+};
 
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -46,18 +55,17 @@ serve(async (req: Request) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
       return new Response(
-        JSON.stringify({ success: false, reason: "Missing authorization header" }),
+        JSON.stringify({ success: false, reason: "Missing Authorization header" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+    if (!supabaseUrl || !supabaseAnonKey) {
       return new Response(
-        JSON.stringify({ success: false, reason: "Server misconfiguration" }),
+        JSON.stringify({ success: false, reason: "Server configuration missing" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -65,8 +73,6 @@ serve(async (req: Request) => {
     const userClient = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } },
     });
-
-    const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
 
     const {
       data: { user },
@@ -81,9 +87,20 @@ serve(async (req: Request) => {
     }
 
     const body = await req.json().catch(() => ({}));
-    const daysAhead = Math.min(Math.max(Number(body.daysAhead) || 7, 1), 30);
+    const daysAhead = Math.min(Math.max(Number(body.daysAhead) || 7, 1), 14);
+    const goalText = typeof body.goal === "string" ? body.goal.trim() : "";
 
-    // Fetch caller's interests and recent liked/saved user_actions
+    if (goalText.length > MAX_STUDY_GOAL_LENGTH) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          reason: `Study goal exceeds maximum allowed length of ${MAX_STUDY_GOAL_LENGTH} characters.`,
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Fetch caller's interests and recent liked/saved user_actions via userClient
     const [interestsRes, actionsRes] = await Promise.all([
       userClient
         .from("interests")
@@ -106,12 +123,6 @@ serve(async (req: Request) => {
       .map((a: any) => a.content_items?.title)
       .filter(Boolean);
 
-    const topicsText = topics.length > 0 ? topics.join(", ") : "Computer Science, Mathematics, Science";
-    const titlesText =
-      engagedTitles.length > 0
-        ? engagedTitles.map((t: string) => `"${t}"`).join(", ")
-        : "Foundational learning";
-
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiApiKey) {
       return new Response(
@@ -128,13 +139,21 @@ serve(async (req: Request) => {
     const todayStr = today.toISOString().split("T")[0];
 
     const prompt = `You are Alphadex's intelligent study curriculum planner.
-Learner's topics: ${topicsText}.
-Recent activity/interests: ${titlesText}.
+The learner context and target goals are delimited in XML tags below:
+<learner_interests>
+${topics.map((t) => `<topic>${escapeXml(t)}</topic>`).join("\n") || "<topic>Computer Science</topic>"}
+</learner_interests>
+<recent_engagements>
+${engagedTitles.map((t) => `<title>${escapeXml(t)}</title>`).join("\n") || "<title>Foundational Learning</title>"}
+</recent_engagements>
+<study_goal>
+${escapeXml(goalText) || "Build consistent mastery across key topics"}
+</study_goal>
 
 Today's date is ${todayStr}.
 Generate a structured study schedule for the next ${daysAhead} days. Propose 1 or 2 focused study sessions per day.
 Each session must have:
-- title: concise, engaging session goal (e.g. "Deep dive into Neural Attention Mechanisms")
+- title: concise, engaging session goal
 - topic: one of the learner's topics or a relevant sub-topic
 - scheduled_date: string in "YYYY-MM-DD" format starting from tomorrow or today and spreading across the next ${daysAhead} days
 - duration_minutes: integer between 20 and 90 (e.g. 30, 45, 60)
@@ -182,33 +201,30 @@ Do NOT return any other text, markdown explanations, or preamble. Return purely 
     }
 
     const geminiData = await geminiRes.json();
-    const rawOutput = geminiData.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text;
 
-    if (!rawOutput) {
+    if (!rawText) {
       return new Response(
         JSON.stringify({
           success: false,
-          reason: "Couldn't generate a plan, try again",
+          reason: "Gemini returned empty curriculum response",
         }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    let parsedItems: any[] = [];
+    let parsedItems: StudySession[] = [];
     try {
-      const cleaned = cleanJsonResponse(rawOutput);
-      const parsed = JSON.parse(cleaned);
-      if (Array.isArray(parsed)) {
-        parsedItems = parsed;
-      } else if (parsed && Array.isArray(parsed.items)) {
-        parsedItems = parsed.items;
-      } else if (parsed && Array.isArray(parsed.sessions)) {
-        parsedItems = parsed.sessions;
-      } else {
-        throw new Error("Invalid format: expected array");
+      const cleanJson = rawText
+        .trim()
+        .replace(/^```(?:json)?\n?/i, "")
+        .replace(/\n?```$/i, "")
+        .trim();
+      parsedItems = JSON.parse(cleanJson);
+      if (!Array.isArray(parsedItems)) {
+        parsedItems = [];
       }
-    } catch (parseErr) {
-      console.error("Failed to parse Gemini response as JSON:", parseErr, rawOutput);
+    } catch (_err) {
       return new Response(
         JSON.stringify({
           success: false,
@@ -228,36 +244,53 @@ Do NOT return any other text, markdown explanations, or preamble. Return purely 
       );
     }
 
+    // Strict bounding: cap output rows to at most (daysAhead * 2) sessions, maximum 28
+    const maxAllowedRows = Math.min(daysAhead * 2, 28);
+    const boundedItems = parsedItems.slice(0, maxAllowedRows);
+
+    const todayDate = new Date(`${todayStr}T00:00:00Z`);
+    const minTimestamp = todayDate.getTime();
+    const maxTimestamp = minTimestamp + (daysAhead + 1) * 24 * 60 * 60 * 1000;
+
     // Prepare rows for study_schedule_items
-    const rowsToInsert = parsedItems.map((item) => {
-      const dateVal =
-        typeof item.scheduled_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduled_date)
-          ? item.scheduled_date
-          : todayStr;
+    const rowsToInsert = boundedItems.map((item) => {
+      let validDateStr = todayStr;
+      if (typeof item.scheduled_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduled_date)) {
+        const candidateDate = new Date(`${item.scheduled_date}T00:00:00Z`);
+        // Verify real calendar validity and date window bounds
+        if (
+          !isNaN(candidateDate.getTime()) &&
+          candidateDate.toISOString().slice(0, 10) === item.scheduled_date &&
+          candidateDate.getTime() >= minTimestamp &&
+          candidateDate.getTime() <= maxTimestamp
+        ) {
+          validDateStr = item.scheduled_date;
+        }
+      }
 
       return {
         user_id: user.id,
         title: String(item.title || "Study Session").slice(0, 200),
         topic: String(item.topic || "General").slice(0, 100),
-        scheduled_date: dateVal,
-        duration_minutes: Math.max(10, Math.min(Number(item.duration_minutes) || 30, 240)),
+        scheduled_date: validDateStr,
+        duration_minutes: Math.max(20, Math.min(Number(item.duration_minutes) || 45, 90)),
         completed: false,
         source: "ai",
       };
     });
 
-    // Insert with service role client
-    const { data: inserted, error: insertError } = await serviceClient
+    // Insert with user-scoped client (respects RLS)
+    const { data: inserted, error: insertError } = await userClient
       .from("study_schedule_items")
       .insert(rowsToInsert)
       .select();
 
     if (insertError) {
-      console.error("Insert error:", insertError);
+      console.error("Failed to insert study_schedule_items:", insertError);
       return new Response(
         JSON.stringify({
           success: false,
-          reason: insertError.message || "Failed to save generated plan",
+          reason: "Failed to persist study schedule items",
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -270,12 +303,11 @@ Do NOT return any other text, markdown explanations, or preamble. Return purely 
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
-  } catch (err: any) {
-    console.error("generate-study-plan unhandled error:", err);
+  } catch (err) {
     return new Response(
       JSON.stringify({
         success: false,
-        reason: "Couldn't generate a plan, try again",
+        reason: err instanceof Error ? err.message : "Internal server error",
       }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
