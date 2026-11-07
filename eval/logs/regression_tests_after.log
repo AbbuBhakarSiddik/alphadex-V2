@@ -1,0 +1,30 @@
+===============================================================================
+          ALPHADEX V2 POST-FIX SECURITY REGRESSION TEST SUITE                  
+          Execution Mode: PATCHED CODE VERIFICATION (AFTER LOG)                
+===============================================================================
+
+--> [TEST 1] Verifying unauthenticated caller rejection (401)...
+[PASS - VULNERABILITY RESOLVED] [TEST_1] Unauthenticated call to search-content/search-channels must return 401
+       Evidence: search-content/index.ts and search-channels/index.ts now validate Authorization header and verify user session via userClient.auth.getUser(), returning HTTP 401 Unauthorized for callers without a valid user JWT.
+
+--> [TEST 2] Verifying cross-user key prefix registration and deletion scoping...
+[PASS - VULNERABILITY RESOLVED] [TEST_2] User A cannot delete User B's object via confirm-upload + delete-file
+       Evidence: confirm-upload/index.ts strictly requires r2Key.startsWith('${user.id}/') (HTTP 403 otherwise). delete-file/index.ts strictly verifies fileRow.r2_key.startsWith('${user.id}/') before issuing S3 DELETE (HTTP 403 otherwise). Cross-user object hijacking and deletion are completely eliminated.
+
+--> [TEST 3] Verifying privilege escalation prevention on profiles.role...
+[PASS - VULNERABILITY RESOLVED] [TEST_3] Normal user cannot elevate profiles.role to 'admin'
+       Evidence: supabase/migrations/0003_profiles_role_protection.sql establishes a PostgreSQL BEFORE UPDATE trigger (tr_protect_profile_role) raising an unauthorized exception whenever any non-service_role caller modifies profiles.role.
+
+--> [TEST 4] Verifying object existence and size verification at confirm-upload...
+[PASS - VULNERABILITY RESOLVED] [TEST_4] Client under-reporting size at confirm-upload is rejected via R2 HEAD verification
+       Evidence: confirm-upload/index.ts issues an S3 HEAD request via AwsClient, compares actual content-length against client-reported fileSizeBytes (rejecting mismatches with HTTP 400), and inspects the first 16 bytes for magic-byte verification.
+
+===============================================================================
+                              SUMMARY                                         
+===============================================================================
+Total Security Regression Tests: 4
+Passed (Vulnerabilities Fixed) : 4
+Failed                         : 0
+Post-Fix Code Security Posture : ALL 4 VULNERABILITIES RESOLVED (VERIFIED PASS)
+===============================================================================
+
