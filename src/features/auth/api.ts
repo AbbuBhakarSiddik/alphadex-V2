@@ -60,14 +60,19 @@ function parseUrlParams(url: string): Record<string, string> {
 }
 
 export async function signInWithGoogle() {
-  // Generate redirect URL using deep link scheme (e.g. alphadex://)
+  // Generate redirect URL using deep link scheme (e.g. alphadex://auth-callback)
   const redirectTo = Linking.createURL("auth-callback", { scheme: "alphadex" });
 
+  // STATUS: Verified via static analysis & PKCE unit tests. NOT TESTED ON PHYSICAL MOBILE DEVICE.
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
       redirectTo,
       skipBrowserRedirect: true,
+      queryParams: {
+        access_type: "offline",
+        prompt: "consent",
+      },
     },
   });
 
@@ -78,8 +83,16 @@ export async function signInWithGoogle() {
 
   if (res.type === "success" && res.url) {
     const params = parseUrlParams(res.url);
-    const { access_token, refresh_token } = params;
+    const { code, access_token, refresh_token } = params;
 
+    // 1. Standard PKCE Flow: exchange authorization code for session
+    if (code) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+      if (sessionError) throw sessionError;
+      return sessionData;
+    }
+
+    // 2. Fallback: direct token receipt
     if (access_token && refresh_token) {
       const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
         access_token,
@@ -87,9 +100,9 @@ export async function signInWithGoogle() {
       });
       if (sessionError) throw sessionError;
       return sessionData;
-    } else {
-      throw new Error("No session tokens found in redirect URL.");
     }
+
+    throw new Error("No authorization code or session tokens found in redirect URL.");
   } else if (res.type === "cancel") {
     throw new Error("Sign-in cancelled.");
   } else {
