@@ -11,16 +11,39 @@ export type ScoringInput = {
 const RECENCY_HALF_LIFE_HOURS = 48;
 
 /**
+ * Escapes special regex characters and checks for whole-word boundary match.
+ * Prevents substring false positives (e.g. topic 'ai' matching 'chair' or 'art' matching 'particle').
+ */
+export function matchesWordBoundary(text: string, keyword: string): boolean {
+  if (!text || !keyword) return false;
+  const escaped = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  return regex.test(text);
+}
+
+/**
+ * Filters the candidate pool ensuring items either come from followed channels
+ * or match at least one interest topic via whole-word boundaries.
+ */
+export function filterCandidatePool(
+  items: ContentItem[],
+  topics: string[],
+  followedChannelIds: Set<string>
+): ContentItem[] {
+  if (topics.length === 0 && followedChannelIds.size === 0) return items;
+
+  return items.filter((item) => {
+    if (item.channel_id && followedChannelIds.has(item.channel_id)) {
+      return true;
+    }
+    const haystack = `${item.title} ${item.description ?? ""}`;
+    return topics.some((topic) => matchesWordBoundary(haystack, topic));
+  });
+}
+
+/**
  * Scores a single content item for a specific user. Higher = show sooner.
- *
- * Signals, in order of weight:
- * 1. Recency — exponential decay, so a great video from 3 weeks ago doesn't
- *    permanently outrank everything new.
- * 2. Followed-channel match — direct signal the user explicitly asked for.
- * 3. Channel priority — user-set weighting among their followed channels.
- * 4. Interest/topic keyword match against title+description.
- * 5. Past-engagement — small boost if they've liked this channel before,
- *    even if they don't formally follow it.
+ * Formula: S = 40 * 0.5^(max(0, dt)/48) + 30F + 4P + 8M + 6E
  */
 export function scoreContentItem({
   item,
@@ -31,32 +54,36 @@ export function scoreContentItem({
 }: ScoringInput): number {
   let score = 0;
 
-  // 1. Recency decay
+  // 1. Recency decay with Math.max(0, ageHours) clamp against future dates
   if (item.published_at) {
-    const ageHours =
+    const rawAgeHours =
       (Date.now() - new Date(item.published_at).getTime()) / (1000 * 60 * 60);
+    const ageHours = Math.max(0, rawAgeHours);
     const recencyScore = Math.pow(0.5, ageHours / RECENCY_HALF_LIFE_HOURS);
-    score += recencyScore * 40; // recency contributes up to 40 points
+    score += recencyScore * 40; // up to 40 points
   }
 
-  // 2. Followed channel match
+  // 2. Followed channel match (30F)
   if (item.channel_id && followedChannelIds.has(item.channel_id)) {
     score += 30;
 
-    // 3. Channel priority (1-5, default 1) scales that boost
+    // 3. Channel priority (4P, priority 1-5, default 1)
     const priority = channelPriority.get(item.channel_id) ?? 1;
     score += priority * 4; // up to +20 for priority 5
   }
 
-  // 4. Interest keyword match (simple substring match — fine for a v2 baseline,
-  // swap for a proper embedding-similarity search later if you want to go further)
-  const haystack = `${item.title} ${item.description ?? ""}`.toLowerCase();
-  const matchedTopics = interestTopics.filter((topic) =>
-    haystack.includes(topic)
-  );
-  score += matchedTopics.length * 8;
+  // 4. Interest keyword match (8M) using distinct whole-word boundary matching
+  const haystack = `${item.title} ${item.description ?? ""}`;
+  const distinctMatches = new Set<string>();
 
-  // 5. Past engagement with this channel, even if not formally followed
+  for (const topic of interestTopics) {
+    if (topic && matchesWordBoundary(haystack, topic)) {
+      distinctMatches.add(topic.toLowerCase().trim());
+    }
+  }
+  score += distinctMatches.size * 8;
+
+  // 5. Past engagement with this channel (6E)
   if (item.channel_id && likedChannelIds.has(item.channel_id)) {
     score += 6;
   }
@@ -65,7 +92,10 @@ export function scoreContentItem({
 }
 
 /**
- * Scores and sorts a full list of items, highest score first.
+ * Scores and deterministically sorts a full list of items:
+ * Primary: Score DESC
+ * Secondary: Published date DESC (newer items first on score ties)
+ * Tertiary: Item ID ASC (deterministic lexicographical tie-break)
  */
 export function rankFeed(
   items: ContentItem[],
@@ -73,5 +103,20 @@ export function rankFeed(
 ): { item: ContentItem; score: number }[] {
   return items
     .map((item) => ({ item, score: scoreContentItem({ item, ...context }) }))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => {
+      // Primary: score descending
+      if (b.score !== a.score) {
+        return b.score - a.score;
+      }
+
+      // Secondary: published_at descending (newer first)
+      const timeA = a.item.published_at ? new Date(a.item.published_at).getTime() : 0;
+      const timeB = b.item.published_at ? new Date(b.item.published_at).getTime() : 0;
+      if (timeB !== timeA) {
+        return timeB - timeA;
+      }
+
+      // Tertiary: deterministic tie-break on ID ascending
+      return a.item.id.localeCompare(b.item.id);
+    });
 }

@@ -1,0 +1,61 @@
+diff --git a/supabase/migrations/0004_storage_and_realtime_policies.sql b/supabase/migrations/0004_storage_and_realtime_policies.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0004_storage_and_realtime_policies.sql
+@@ -0,0 +1,52 @@
++-- 0004_storage_and_realtime_policies.sql
++-- Versioned migration for Supabase Storage buckets, object policies, and Realtime publication
++
++-- 1. Realtime CDC Publication Membership
++do $$
++begin
++  if not exists (
++    select 1 from pg_publication_tables
++    where pubname = 'supabase_realtime' and tablename = 'chat_messages'
++  ) then
++    alter publication supabase_realtime add table chat_messages;
++  end if;
++end;
++$$;
++
++-- 2. Storage Buckets Initialization (Private, Non-Public)
++insert into storage.buckets (id, name, public)
++values
++  ('chat-pending', 'chat-pending', false),
++  ('chat-attachments', 'chat-attachments', false)
++on conflict (id) do nothing;
++
++-- 3. Storage Object RLS Policies
++-- chat-pending: authenticated users can upload quarantined attachments strictly prefixed with their user ID
++create policy "Authenticated users can upload to chat-pending"
++  on storage.objects for insert
++  with check (
++    bucket_id = 'chat-pending'
++    and auth.role() = 'authenticated'
++    and (storage.foldername(name))[1] = auth.uid()::text
++  );
++
++-- chat-pending: service role has full access to process and clean up quarantined files
++create policy "Service role manages chat-pending"
++  on storage.objects for all
++  using (
++    bucket_id = 'chat-pending'
++    and auth.role() = 'service_role'
++  );
++
++-- chat-attachments: authenticated users can read approved attachments via signed URLs
++create policy "Authenticated users can view chat-attachments"
++  on storage.objects for select
++  using (
++    bucket_id = 'chat-attachments'
++    and auth.role() = 'authenticated'
++  );
++
++-- chat-attachments: service role alone promotes approved attachments
++create policy "Service role manages chat-attachments"
++  on storage.objects for all
++  using (
++    bucket_id = 'chat-attachments'
++    and auth.role() = 'service_role'
++  );
+

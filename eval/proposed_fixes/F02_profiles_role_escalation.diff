@@ -1,0 +1,30 @@
+diff --git a/supabase/migrations/0003_protect_profiles_role.sql b/supabase/migrations/0003_protect_profiles_role.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0003_protect_profiles_role.sql
+@@ -0,0 +1,28 @@
++-- 0003_protect_profiles_role.sql
++-- Disallows non-admin/client escalation of the role column in profiles
++
++-- 1. Column-level privilege revocation
++revoke update (role) on table public.profiles from authenticated, anon;
++
++-- 2. Defense-in-depth BEFORE UPDATE trigger
++create or replace function public.check_profile_role_update()
++returns trigger as $$
++begin
++  if new.role is distinct from old.role then
++    -- Only allow if executed via service_role
++    if auth.role() <> 'service_role' and current_user not in ('postgres', 'supabase_admin') then
++      raise exception 'Operation not permitted: users cannot modify their own role attribute.';
++    end if;
++  end if;
++  return new;
++end;
++$$ language plpgsql security definer;
++
++drop trigger if exists on_profile_role_update on public.profiles;
++create trigger on_profile_role_update
++  before update on public.profiles
++  for each row execute procedure public.check_profile_role_update();
+

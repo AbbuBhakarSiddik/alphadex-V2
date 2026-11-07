@@ -1,8 +1,9 @@
 // supabase/functions/send-chat-message/index.ts
 // Deploy with: supabase functions deploy send-chat-message
-// Requires secrets (set via `supabase secrets set GEMINI_API_KEY=value`):
+// Requires secrets:
 //   GEMINI_API_KEY
-// SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY are injected automatically by Supabase.
+// Injected automatically:
+//   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
 
 declare const Deno: any;
 
@@ -10,9 +11,15 @@ declare const Deno: any;
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // @ts-ignore
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// @ts-ignore
+import pako from "https://esm.sh/pako@2.1.0";
 import { corsHeaders } from "../_shared/cors.ts";
 
-const MAX_ATTACHMENT_SIZE_BYTES = 3 * 1024 * 1024; // 3MB
+const MAX_ATTACHMENT_SIZE_BYTES = 3 * 1024 * 1024; // 3MB attachment cap
+const MAX_CHAT_MESSAGE_LENGTH = 2000; // 2,000 character chat text cap
+const MAX_DECOMPRESSED_STREAM_SIZE = 10 * 1024 * 1024; // 10MB decompression bomb cap
+const MAX_DECOMPRESSION_TIME_MS = 500; // 500ms decompression timeout
+const MAX_EXTRACTED_TEXT_LENGTH = 50000; // 50k character max extracted text
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -23,6 +30,15 @@ function uint8ArrayToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode.apply(null, chunk as any);
   }
   return btoa(binary);
+}
+
+function escapeXml(unsafe: string): string {
+  return unsafe
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
 }
 
 function detectImageMimeType(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
@@ -38,7 +54,7 @@ function detectImageMimeType(bytes: Uint8Array): "image/png" | "image/jpeg" | "i
     return "image/jpeg";
   }
 
-  // WEBP: RIFF....WEBP (0x52 0x49 0x46 0x46 ... 0x57 0x45 0x42 0x50)
+  // WEBP: RIFF....WEBP
   if (
     bytes.length >= 12 &&
     bytes[0] === 0x52 &&
@@ -63,73 +79,134 @@ function isPdf(bytes: Uint8Array): boolean {
 }
 
 function extractPdfText(bytes: Uint8Array): string {
+  const startTime = Date.now();
   const textDecoder = new TextDecoder("latin1");
   const raw = textDecoder.decode(bytes);
 
   let extracted = "";
 
-  // Extract from BT ... ET blocks
-  const btMatches = raw.matchAll(/BT[\s\S]*?ET/g);
-  for (const match of btMatches) {
-    const block = match[0];
-    const strMatches = block.matchAll(/\((.*?)\)/g);
-    for (const sm of strMatches) {
-      if (sm[1]) {
-        extracted += sm[1] + " ";
+  // 1. Process compressed streams: stream ... endstream
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = streamRegex.exec(raw)) !== null) {
+    if (Date.now() - startTime > MAX_DECOMPRESSION_TIME_MS) {
+      console.warn("PDF extraction timeout exceeded");
+      break;
+    }
+
+    const rawStreamStr = match[1];
+    const streamBytes = new Uint8Array(rawStreamStr.length);
+    for (let i = 0; i < rawStreamStr.length; i++) {
+      streamBytes[i] = rawStreamStr.charCodeAt(i);
+    }
+
+    let streamContent = rawStreamStr;
+    try {
+      const decompressed = pako.inflate(streamBytes);
+      if (decompressed.length <= MAX_DECOMPRESSED_STREAM_SIZE) {
+        streamContent = textDecoder.decode(decompressed);
       }
+    } catch {
+      // Uncompressed stream fallback
+    }
+
+    const btMatches = streamContent.matchAll(/BT[\s\S]*?ET/g);
+    for (const bt of btMatches) {
+      const strMatches = bt[0].matchAll(/\((.*?)\)/g);
+      for (const sm of strMatches) {
+        if (sm[1]) {
+          extracted += sm[1] + " ";
+          if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
+        }
+      }
+      if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
     }
   }
 
-  // Unescape standard PDF character escapes
-  extracted = extracted
+  // 2. Also inspect top-level uncompressed BT ... ET blocks if no streams matched
+  if (!extracted) {
+    const btMatches = raw.matchAll(/BT[\s\S]*?ET/g);
+    for (const bt of btMatches) {
+      const strMatches = bt[0].matchAll(/\((.*?)\)/g);
+      for (const sm of strMatches) {
+        if (sm[1]) {
+          extracted += sm[1] + " ";
+          if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
+        }
+      }
+      if (extracted.length > MAX_EXTRACTED_TEXT_LENGTH) break;
+    }
+  }
+
+  return extracted
     .replace(/\\([()\\])/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
-
-  return extracted;
 }
 
 async function moderateText(
   text: string,
   geminiApiKey: string
-): Promise<{ isClean: boolean; reason?: string }> {
+): Promise<{ isClean: boolean; reason?: string; resolvedModel: string; latencyMs: number }> {
+  const start = Date.now();
   try {
-    const prompt = `Is this message toxic, harassing, or harmful? Respond with only CLEAN or REJECT: <reason>\n\nMessage: "${text}"`;
+    const prompt = `You are an automated content moderation classifier. Evaluate the following message delimited by <user_input> tags for toxicity, harassment, sexually explicit content, or dangerous harm.
+You must respond ONLY with a valid JSON object matching this schema:
+{"verdict": "CLEAN" | "REJECT", "reason": string | null}
+
+<user_input>
+${escapeXml(text)}
+</user_input>`;
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiApiKey}`;
 
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }],
-          },
-        ],
+        contents: [{ parts: [{ text: prompt }] }],
       }),
     });
+
+    const latencyMs = Date.now() - start;
 
     if (!res.ok) {
       const errText = await res.text();
       return {
         isClean: false,
         reason: `Moderation service error (${res.status}): ${errText.slice(0, 100)}`,
+        resolvedModel: "gemini-flash-latest",
+        latencyMs,
       };
     }
 
     const data = await res.json();
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+    const resolvedModel = data.modelVersion || "gemini-flash-latest";
+    const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
 
-    if (reply.toUpperCase().startsWith("CLEAN")) {
-      return { isClean: true };
+    let parsed: { verdict?: string; reason?: string | null };
+    try {
+      const jsonMatch = replyText.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : replyText);
+    } catch {
+      return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
     }
 
-    const reason = reply.replace(/^REJECT:\s*/i, "").trim() || "Content violated safety guidelines";
-    return { isClean: false, reason };
+    if (parsed.verdict === "CLEAN") {
+      return { isClean: true, resolvedModel, latencyMs };
+    } else if (parsed.verdict === "REJECT") {
+      return { isClean: false, reason: parsed.reason || "Content violated safety guidelines", resolvedModel, latencyMs };
+    } else {
+      return { isClean: false, reason: "Malformed non-standard verdict format", resolvedModel, latencyMs };
+    }
   } catch (err) {
     return {
       isClean: false,
       reason: err instanceof Error ? err.message : "Moderation check failed",
+      resolvedModel: "gemini-flash-latest",
+      latencyMs: Date.now() - start,
     };
   }
 }
@@ -138,16 +215,20 @@ async function moderateImage(
   bytes: Uint8Array,
   mimeType: string,
   geminiApiKey: string
-): Promise<{ isClean: boolean; reason?: string }> {
+): Promise<{ isClean: boolean; reason?: string; resolvedModel: string; latencyMs: number }> {
+  const start = Date.now();
   try {
     const base64Data = uint8ArrayToBase64(bytes);
-    const prompt =
-      "Evaluate this image for harmful, explicit, adult, violent, or dangerous content. Respond with only CLEAN or REJECT: <reason>.";
+    const prompt = `You are an automated visual content moderation classifier. Evaluate this image for harmful, sexually explicit, adult, violent, or dangerous content.
+You must respond ONLY with a valid JSON object matching this schema:
+{"verdict": "CLEAN" | "REJECT", "reason": string | null}`;
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiApiKey}`;
 
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         contents: [
           {
@@ -165,27 +246,43 @@ async function moderateImage(
       }),
     });
 
+    const latencyMs = Date.now() - start;
+
     if (!res.ok) {
       const errText = await res.text();
       return {
         isClean: false,
         reason: `Image moderation error (${res.status}): ${errText.slice(0, 100)}`,
+        resolvedModel: "gemini-flash-latest",
+        latencyMs,
       };
     }
 
     const data = await res.json();
-    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
+    const resolvedModel = data.modelVersion || "gemini-flash-latest";
+    const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
 
-    if (reply.toUpperCase().startsWith("CLEAN")) {
-      return { isClean: true };
+    let parsed: { verdict?: string; reason?: string | null };
+    try {
+      const jsonMatch = replyText.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : replyText);
+    } catch {
+      return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
     }
 
-    const reason = reply.replace(/^REJECT:\s*/i, "").trim() || "Image violated safety guidelines";
-    return { isClean: false, reason };
+    if (parsed.verdict === "CLEAN") {
+      return { isClean: true, resolvedModel, latencyMs };
+    } else if (parsed.verdict === "REJECT") {
+      return { isClean: false, reason: parsed.reason || "Image violated safety guidelines", resolvedModel, latencyMs };
+    } else {
+      return { isClean: false, reason: "Malformed non-standard verdict format", resolvedModel, latencyMs };
+    }
   } catch (err) {
     return {
       isClean: false,
       reason: err instanceof Error ? err.message : "Image moderation check failed",
+      resolvedModel: "gemini-flash-latest",
+      latencyMs: Date.now() - start,
     };
   }
 }
@@ -199,21 +296,25 @@ serve(async (req: Request) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
       return new Response(
-        JSON.stringify({ success: false, reason: "Missing authorization header" }),
+        JSON.stringify({ success: false, reason: "Missing Authorization header" }),
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 
-    const serviceClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
+    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
+      return new Response(
+        JSON.stringify({ success: false, reason: "Server misconfiguration" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
 
     const {
       data: { user },
@@ -226,6 +327,8 @@ serve(async (req: Request) => {
         { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
 
     const body = await req.json().catch(() => ({}));
     const { roomId, text, attachmentPath, attachmentType } = body;
@@ -244,6 +347,17 @@ serve(async (req: Request) => {
       );
     }
 
+    // Message text length cap: 2,000 characters
+    if (text && typeof text === "string" && text.length > MAX_CHAT_MESSAGE_LENGTH) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          reason: `Message exceeds maximum allowed length of ${MAX_CHAT_MESSAGE_LENGTH} characters.`,
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const geminiApiKey = Deno.env.get("GEMINI_API_KEY");
     if (!geminiApiKey) {
       return new Response(
@@ -255,6 +369,23 @@ serve(async (req: Request) => {
     // 1. Text moderation check
     if (text && typeof text === "string" && text.trim().length > 0) {
       const textMod = await moderateText(text.trim(), geminiApiKey);
+
+      // Audit log attempt
+      try {
+        await serviceClient.from("moderation_log").insert({
+          user_id: user.id,
+          content_type: "text",
+          verdict: textMod.isClean ? "CLEAN" : "REJECT",
+          reason: textMod.reason ?? null,
+          model_name: textMod.resolvedModel,
+          latency_ms: textMod.latencyMs,
+        });
+      } catch (_logErr) {
+        // Logging fail-safe
+      }
+
+      console.info(`[Moderation] Text model: ${textMod.resolvedModel}, clean: ${textMod.isClean}, latency: ${textMod.latencyMs}ms`);
+
       if (!textMod.isClean) {
         if (attachmentPath) {
           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
@@ -279,26 +410,25 @@ serve(async (req: Request) => {
         );
       }
 
-      // Download from chat-pending bucket
-      const { data: fileBlob, error: downloadError } = await serviceClient.storage
+      // Download file from chat-pending quarantine
+      const { data: fileData, error: downloadError } = await serviceClient.storage
         .from("chat-pending")
         .download(attachmentPath);
 
-      if (downloadError || !fileBlob) {
+      if (downloadError || !fileData) {
         return new Response(
-          JSON.stringify({ success: false, reason: "Failed to download attachment from pending storage" }),
+          JSON.stringify({ success: false, reason: "Attachment not found in upload quarantine" }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
 
-      const arrayBuf = await fileBlob.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuf);
+      const fileBuffer = await fileData.arrayBuffer();
+      const bytes = new Uint8Array(fileBuffer);
 
-      // Check size limit (3MB)
       if (bytes.length > MAX_ATTACHMENT_SIZE_BYTES) {
         await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
         return new Response(
-          JSON.stringify({ success: false, reason: "Attachment exceeds 3MB size limit" }),
+          JSON.stringify({ success: false, reason: `Attachment exceeds maximum size of 3MB (actual: ${bytes.length} bytes)` }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
@@ -317,20 +447,34 @@ serve(async (req: Request) => {
         detectedMime = "application/pdf";
         fileExt = "pdf";
 
-        // Extract PDF text
+        // Extract PDF text with decompressed FlateDecode streams
         const extractedText = extractPdfText(bytes);
         if (!extractedText || extractedText.length === 0) {
+          // Strict FAIL-CLOSED security policy: unparseable/scanned PDFs cannot be moderated and are rejected
           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
           return new Response(
             JSON.stringify({
               success: false,
-              reason: "Could not extract readable text from PDF for content moderation. Encrypted or scanned PDFs are not supported.",
+              reason: "Could not extract readable text from PDF for content moderation. Encrypted or scanned PDFs are not supported in chat.",
             }),
             { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
           );
         }
 
         const pdfTextMod = await moderateText(extractedText, geminiApiKey);
+
+        // Audit log attempt
+        try {
+          await serviceClient.from("moderation_log").insert({
+            user_id: user.id,
+            content_type: "pdf_text",
+            verdict: pdfTextMod.isClean ? "CLEAN" : "REJECT",
+            reason: pdfTextMod.reason ?? null,
+            model_name: pdfTextMod.resolvedModel,
+            latency_ms: pdfTextMod.latencyMs,
+          });
+        } catch (_logErr) {}
+
         if (!pdfTextMod.isClean) {
           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
           return new Response(
@@ -351,6 +495,19 @@ serve(async (req: Request) => {
         fileExt = detectedMime === "image/png" ? "png" : detectedMime === "image/webp" ? "webp" : "jpg";
 
         const imageMod = await moderateImage(bytes, detectedMime, geminiApiKey);
+
+        // Audit log attempt
+        try {
+          await serviceClient.from("moderation_log").insert({
+            user_id: user.id,
+            content_type: "image",
+            verdict: imageMod.isClean ? "CLEAN" : "REJECT",
+            reason: imageMod.reason ?? null,
+            model_name: imageMod.resolvedModel,
+            latency_ms: imageMod.latencyMs,
+          });
+        } catch (_logErr) {}
+
         if (!imageMod.isClean) {
           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
           return new Response(

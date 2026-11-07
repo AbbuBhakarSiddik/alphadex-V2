@@ -1,0 +1,47 @@
+diff --git a/supabase/functions/generate-study-plan/index.ts b/supabase/functions/generate-study-plan/index.ts
+--- a/supabase/functions/generate-study-plan/index.ts
++++ b/supabase/functions/generate-study-plan/index.ts
+@@ -230,17 +230,36 @@ serve(async (req: Request) => {
+     }
+ 
++    // Strict bounding: cap output rows to at most (daysAhead * 2) sessions, maximum 28
++    const maxAllowedRows = Math.min(daysAhead * 2, 28);
++    const boundedItems = parsedItems.slice(0, maxAllowedRows);
++
++    const todayDate = new Date(`${todayStr}T00:00:00Z`);
++    const minTimestamp = todayDate.getTime();
++    const maxTimestamp = minTimestamp + daysAhead * 24 * 60 * 60 * 1000;
++
+     // Prepare rows for study_schedule_items
+-    const rowsToInsert = parsedItems.map((item) => {
+-      const dateVal =
+-        typeof item.scheduled_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduled_date)
+-          ? item.scheduled_date
+-          : todayStr;
++    const rowsToInsert = boundedItems.map((item) => {
++      let validDateStr = todayStr;
++      if (typeof item.scheduled_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.scheduled_date)) {
++        const candidateDate = new Date(`${item.scheduled_date}T00:00:00Z`);
++        // Verify real calendar validity (prevent 2026-02-31 rollovers) and window boundaries
++        if (
++          !isNaN(candidateDate.getTime()) &&
++          candidateDate.toISOString().slice(0, 10) === item.scheduled_date &&
++          candidateDate.getTime() >= minTimestamp &&
++          candidateDate.getTime() <= maxTimestamp
++        ) {
++          validDateStr = item.scheduled_date;
++        }
++      }
+ 
+       return {
+         user_id: user.id,
+         title: String(item.title || "Study Session").slice(0, 200),
+         topic: String(item.topic || "General").slice(0, 100),
+-        scheduled_date: dateVal,
+-        duration_minutes: Math.max(10, Math.min(Number(item.duration_minutes) || 30, 240)),
++        scheduled_date: validDateStr,
++        duration_minutes: Math.max(20, Math.min(Number(item.duration_minutes) || 45, 90)),
+         completed: false,
+         source: "ai",
+       };
+

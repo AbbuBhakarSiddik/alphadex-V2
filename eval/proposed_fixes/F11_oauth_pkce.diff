@@ -1,0 +1,36 @@
+diff --git a/src/lib/supabase.ts b/src/lib/supabase.ts
+--- a/src/lib/supabase.ts
++++ b/src/lib/supabase.ts
+@@ -21,6 +21,7 @@ export const supabase = createClient(env.supabaseUrl, env.supabaseAnonKey, {
+     persistSession: true,
+     detectSessionInUrl: false,
++    flowType: "pkce",
+     lock: processLock,
+   },
+ });
+diff --git a/src/features/auth/api.ts b/src/features/auth/api.ts
+--- a/src/features/auth/api.ts
++++ b/src/features/auth/api.ts
+@@ -81,10 +81,16 @@ export async function signInWithGoogle() {
+     const params = parseUrlParams(res.url);
+-    const { access_token, refresh_token } = params;
++    const { code, access_token, refresh_token } = params;
+ 
+-    if (access_token && refresh_token) {
++    if (code) {
++      const { data: sessionData, error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
++      if (sessionError) throw sessionError;
++      return sessionData;
++    } else if (access_token && refresh_token) {
++      // Fallback for implicit token compatibility
+       const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+         access_token,
+         refresh_token,
+       });
+       if (sessionError) throw sessionError;
+       return sessionData;
+     } else {
+-      throw new Error("No session tokens found in redirect URL.");
++      throw new Error("No authorization code or session tokens found in redirect URL.");
+     }
+

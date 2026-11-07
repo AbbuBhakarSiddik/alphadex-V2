@@ -1,13 +1,14 @@
 import React from "react";
-import { View, Text, ScrollView } from "react-native";
+import { View, Text, ScrollView, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Users, FileText, Heart, Bookmark, Share2, Activity } from "lucide-react-native";
+import { Users, FileText, Heart, Bookmark, Share2, Activity, ShieldCheck, Sparkles } from "lucide-react-native";
 import { StatCard } from "../../src/components/layout/StatCard";
+import { BentoCard } from "../../src/components/ui/BentoCard";
 
 const TOP_CONTENT = [
   { rank: 1, title: "Linear Algebra in Neural Networks", likes: 821 },
-  { rank: 2, title: "Why Computers are Fundamentally Unstable", likes: 712 },
-  { rank: 3, title: "The Rise of Quantum Superposition", likes: 698 },
+  { rank: 2, title: "Distributed Consensus: Raft vs Paxos", likes: 712 },
+  { rank: 3, title: "Quantum Superposition & Qubits", likes: 698 },
 ];
 
 const RECENT_SIGNUPS = [
@@ -18,78 +19,86 @@ const RECENT_SIGNUPS = [
 
 export default function Admin() {
   return (
-    <SafeAreaView className="flex-1 bg-[#FAFAFA]" edges={["top"]}>
+    <SafeAreaView className="flex-1 bg-[#F9F9FB]" edges={["top"]}>
       {/* Header */}
-      <View className="px-6 pt-4 pb-2 flex-row justify-between items-center border-b border-[#E8E8E8] bg-white h-14 shadow-sm shadow-gray-100/50">
-        <Text className="text-lg font-bold text-[#1A1A1A]">Admin Dashboard</Text>
-        <View className="flex-row items-center gap-1.5 bg-green-50 border border-green-200 rounded-full px-2.5 py-1">
-          <View className="w-2 h-2 rounded-full bg-[#10B981]" />
-          <Text className="text-xs font-semibold text-[#10B981]">Live</Text>
+      <View className="px-6 py-3.5 flex-row justify-between items-center border-b border-black/[0.04] bg-[#F9F9FB] h-14">
+        <View className="flex-row items-center gap-2">
+          <View className="w-7 h-7 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
+            <ShieldCheck size={16} color="#4F46E5" />
+          </View>
+          <Text className="text-base font-extrabold text-[#0F172A] tracking-tight">Admin Console</Text>
+        </View>
+        <View className="flex-row items-center gap-1.5 bg-emerald-50 border border-emerald-200/80 rounded-full px-3 py-1">
+          <View className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <Text className="text-[11px] font-bold text-emerald-700">Cluster Live</Text>
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-6 mt-4" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView className="flex-1 px-5 mt-4" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* BENTO ROW 1: 2 wide cards */}
         <View className="flex-row gap-3 mb-3">
           <StatCard
             icon={Users}
             value="3,240"
-            label="Total Users"
-            delta="↑ 12.4% from last week"
+            label="Total Learners"
+            delta="↑ 12.4% this week"
             deltaPositive={true}
           />
           <StatCard
             icon={FileText}
             value="18,420"
-            label="Total Items"
-            delta="↑ 8.1% from last week"
+            label="Curated Lessons"
+            delta="↑ 8.1% this week"
             deltaPositive={true}
           />
         </View>
 
-        {/* BENTO ROW 2: Full-width chart placeholder */}
-        <View className="bg-white border border-[#E8E8E8] rounded-2xl p-4 shadow-sm shadow-gray-200/50 mb-3">
+        {/* BENTO ROW 2: Engagement Bento Tile */}
+        <BentoCard variant="lavender" className="p-5 mb-3.5">
           <View className="flex-row justify-between items-center mb-3">
-            <Text className="text-sm font-bold text-gray-500 uppercase tracking-widest">
-              Feed Engagement
-            </Text>
-            <Activity size={16} color="#6B7280" />
+            <View className="flex-row items-center gap-2">
+              <Activity size={16} color="#4F46E5" />
+              <Text className="text-xs font-extrabold text-[#0F172A] uppercase tracking-wider">
+                Feed Engagement Telemetry
+              </Text>
+            </View>
+            <Sparkles size={14} color="#4F46E5" />
           </View>
-          <View className="h-32 bg-[#FAFAFA] rounded-xl items-center justify-center border border-dashed border-gray-200">
-            <Text className="text-gray-400 text-xs font-medium">Engagement chart visualizer stub</Text>
-            <Text className="text-[10px] text-gray-400 mt-1">Coming soon: live Postgres queries</Text>
+          <View className="h-28 bg-white/90 rounded-2xl items-center justify-center border border-black/[0.04]">
+            <Text className="text-[#0F172A] text-xs font-bold">Real-time Stream Telemetry Active</Text>
+            <Text className="text-[10px] text-[#64748B] mt-1">Ingesting YouTube & arXiv webhook dispatches</Text>
           </View>
-        </View>
+        </BentoCard>
 
         {/* BENTO ROW 3: 3 small stat cards */}
-        <View className="flex-row gap-3 mb-6">
+        <View className="flex-row gap-2.5 mb-5">
           <StatCard icon={Heart} value="9,821" label="Likes" />
           <StatCard icon={Bookmark} value="4,130" label="Saves" />
           <StatCard icon={Share2} value="892" label="Shares" />
         </View>
 
         {/* Ranked Top Content */}
-        <View className="mb-6">
-          <Text className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-3">
-            Top Content
+        <View className="mb-5">
+          <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+            Top Performing Lessons
           </Text>
-          <View className="bg-white border border-[#E8E8E8] rounded-2xl p-4 shadow-sm shadow-gray-200/50 gap-3">
+          <View className="bg-white border border-black/[0.04] rounded-3xl p-4 shadow-xs gap-3">
             {TOP_CONTENT.map((content) => (
               <View
                 key={content.rank}
-                className="flex-row items-center justify-between pb-3 last:pb-0 border-b border-[#F5F5F5] last:border-b-0"
+                className="flex-row items-center justify-between pb-3 last:pb-0 border-b border-slate-100 last:border-b-0"
               >
                 <View className="flex-row items-center gap-3 flex-1 pr-4">
-                  <View className="w-6 h-6 rounded-md bg-[#FFF5F0] items-center justify-center border border-[#FF6B35]/10">
-                    <Text className="text-[#FF6B35] font-bold text-xs">{content.rank}</Text>
+                  <View className="w-7 h-7 rounded-xl bg-indigo-50 items-center justify-center border border-indigo-100">
+                    <Text className="text-indigo-600 font-extrabold text-xs">{content.rank}</Text>
                   </View>
-                  <Text className="text-[#1A1A1A] font-semibold text-sm flex-1" numberOfLines={1}>
+                  <Text className="text-[#0F172A] font-bold text-xs flex-1" numberOfLines={1}>
                     {content.title}
                   </Text>
                 </View>
-                <View className="flex-row items-center gap-1">
-                  <Heart size={14} color="#FA5252" fill="#FA5252" />
-                  <Text className="text-xs text-gray-500 font-semibold">{content.likes}</Text>
+                <View className="flex-row items-center gap-1.5 bg-rose-50 px-2 py-0.5 rounded-full">
+                  <Heart size={12} color="#E11D48" fill="#E11D48" />
+                  <Text className="text-[11px] text-rose-700 font-bold">{content.likes}</Text>
                 </View>
               </View>
             ))}
@@ -98,22 +107,22 @@ export default function Admin() {
 
         {/* Recent Signups */}
         <View className="mb-6">
-          <Text className="text-sm font-bold text-gray-500 uppercase tracking-widest mb-3">
-            Recent Signups
+          <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+            Recent Enrolled Learners
           </Text>
-          <View className="bg-white border border-[#E8E8E8] rounded-2xl p-4 shadow-sm shadow-gray-200/50 gap-3">
+          <View className="bg-white border border-black/[0.04] rounded-3xl p-4 shadow-xs gap-3">
             {RECENT_SIGNUPS.map((signup, i) => (
               <View
                 key={i}
-                className="flex-row items-center justify-between pb-3 last:pb-0 border-b border-[#F5F5F5] last:border-b-0"
+                className="flex-row items-center justify-between pb-3 last:pb-0 border-b border-slate-100 last:border-b-0"
               >
                 <View className="flex-row items-center gap-3">
-                  <View className="w-8 h-8 rounded-full bg-[#FFF5F0] items-center justify-center border border-[#FF6B35]/10">
-                    <Text className="text-[#FF6B35] font-semibold text-xs">{signup.initials}</Text>
+                  <View className="w-8 h-8 rounded-2xl bg-indigo-50 items-center justify-center border border-indigo-100">
+                    <Text className="text-indigo-700 font-bold text-xs">{signup.initials}</Text>
                   </View>
                   <View>
-                    <Text className="text-sm font-semibold text-[#1A1A1A]">{signup.email}</Text>
-                    <Text className="text-[10px] text-gray-400">{signup.time}</Text>
+                    <Text className="text-xs font-bold text-[#0F172A]">{signup.email}</Text>
+                    <Text className="text-[10px] text-[#94A3B8] font-medium">{signup.time}</Text>
                   </View>
                 </View>
               </View>

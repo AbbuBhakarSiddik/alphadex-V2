@@ -31,6 +31,13 @@ type ContentRow = {
 // React Native bundler) and Deno (Edge Functions) can't share a module
 // without a monorepo/workspace setup. If you tune the formula, update BOTH
 // this function and the client-side copy.
+function matchesWordBoundary(text: string, keyword: string): boolean {
+  if (!text || !keyword) return false;
+  const escaped = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`\\b${escaped}\\b`, "i");
+  return regex.test(text);
+}
+
 function scoreItem(
   item: ContentRow,
   ctx: {
@@ -42,20 +49,32 @@ function scoreItem(
 ): number {
   let score = 0;
 
+  // 1. Recency decay with Math.max(0, ageHours) clamp against future dates
   if (item.published_at) {
-    const ageHours =
+    const rawAgeHours =
       (Date.now() - new Date(item.published_at).getTime()) / (1000 * 60 * 60);
+    const ageHours = Math.max(0, rawAgeHours);
     score += Math.pow(0.5, ageHours / RECENCY_HALF_LIFE_HOURS) * 40;
   }
 
+  // 2. Followed channel match (30F)
   if (item.channel_id && ctx.followedChannelIds.has(item.channel_id)) {
     score += 30;
+    // 3. Priority boost (4P)
     score += (ctx.channelPriority.get(item.channel_id) ?? 1) * 4;
   }
 
-  const haystack = `${item.title} ${item.description ?? ""}`.toLowerCase();
-  score += ctx.interestTopics.filter((t) => haystack.includes(t)).length * 8;
+  // 4. Interest keyword match (8M) using distinct whole-word boundary matching
+  const haystack = `${item.title} ${item.description ?? ""}`;
+  const distinctMatches = new Set<string>();
+  for (const topic of ctx.interestTopics) {
+    if (topic && matchesWordBoundary(haystack, topic)) {
+      distinctMatches.add(topic.toLowerCase().trim());
+    }
+  }
+  score += distinctMatches.size * 8;
 
+  // 5. Past engagement boost (6E)
   if (item.channel_id && ctx.likedChannelIds.has(item.channel_id)) {
     score += 6;
   }
@@ -82,7 +101,7 @@ async function filterShorts(apiKey: string, rows: any[]): Promise<any[]> {
     const batch = videoIds.slice(i, i + 50);
     const videosUrl = `https://www.googleapis.com/youtube/v3/videos?key=${apiKey}&id=${batch.join(
       ","
-    )}&part=contentDetails`;
+    )}&part=contentDetails,snippet`;
     const res = await fetch(videosUrl);
     if (!res.ok) {
       throw new Error(`Failed to fetch video details: ${res.statusText}`);
@@ -100,6 +119,36 @@ async function filterShorts(apiKey: string, rows: any[]): Promise<any[]> {
   return rows.filter((r) => validIds.has(r.external_id));
 }
 
+// In-memory cache for channel uploads playlist IDs: channelId -> uploadsPlaylistId
+const uploadsPlaylistCache = new Map<string, string>();
+
+async function getUploadsPlaylistId(channelId: string, apiKey: string): Promise<string> {
+  if (uploadsPlaylistCache.has(channelId)) {
+    return uploadsPlaylistCache.get(channelId)!;
+  }
+  // Standard YouTube rule: Channel ID UC... maps to Uploads Playlist UU...
+  if (channelId.startsWith("UC")) {
+    const playlistId = "UU" + channelId.slice(2);
+    uploadsPlaylistCache.set(channelId, playlistId);
+    return playlistId;
+  }
+
+  try {
+    const url = `https://www.googleapis.com/youtube/v3/channels?key=${apiKey}&id=${channelId}&part=contentDetails`;
+    const res = await fetch(url);
+    if (res.ok) {
+      const data = await res.json();
+      const pId = data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+      if (pId) {
+        uploadsPlaylistCache.set(channelId, pId);
+        return pId;
+      }
+    }
+  } catch (_err) {}
+
+  return channelId;
+}
+
 async function ingestYouTube(
   service: ReturnType<typeof createClient>,
   channelIds: string[]
@@ -109,7 +158,9 @@ async function ingestYouTube(
 
   for (const channelId of channelIds) {
     try {
-      const url = `https://www.googleapis.com/youtube/v3/search?key=${apiKey}&channelId=${channelId}&part=snippet&order=date&maxResults=10&type=video`;
+      // Use playlistItems.list on the channel's uploads playlist (1 quota unit instead of 100 units for search.list)
+      const playlistId = await getUploadsPlaylistId(channelId, apiKey);
+      const url = `https://www.googleapis.com/youtube/v3/playlistItems?key=${apiKey}&playlistId=${playlistId}&part=snippet&maxResults=10`;
       const res = await fetch(url);
       if (!res.ok) continue;
       const json = await res.json();
@@ -117,7 +168,7 @@ async function ingestYouTube(
       const rows = (json.items ?? [])
         .map((v: any) => ({
           source: "youtube",
-          external_id: v.id?.videoId,
+          external_id: v.snippet?.resourceId?.videoId,
           title: v.snippet?.title,
           description: v.snippet?.description ?? null,
           thumbnail_url: v.snippet?.thumbnails?.medium?.url ?? null,
@@ -136,8 +187,14 @@ async function ingestYouTube(
               .upsert(nonShortRows, { onConflict: "source,external_id" });
           }
         } catch (_err) {
-          // If duration fetch fails, skip this batch to avoid letting unfiltered Shorts through
           continue;
+        }
+      }
+    } catch (_err) {
+      continue;
+    }
+  }
+}
         }
       }
     } catch (_err) {
@@ -247,7 +304,13 @@ serve(async (req: Request) => {
   }
 
   try {
-    const authHeader = req.headers.get("Authorization")!;
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const { forceRefresh } = await req.json().catch(() => ({}));
 
     // User-scoped client — respects RLS, used to read only what this user owns.
@@ -406,7 +469,13 @@ serve(async (req: Request) => {
         liked: likedIds.has(item.id),
         saved: savedIds.has(item.id),
       }))
-      .sort((a: any, b: any) => b.score - a.score)
+      .sort((a: any, b: any) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const timeA = a.published_at ? new Date(a.published_at).getTime() : 0;
+        const timeB = b.published_at ? new Date(b.published_at).getTime() : 0;
+        if (timeB !== timeA) return timeB - timeA;
+        return String(a.id).localeCompare(String(b.id));
+      })
       .slice(0, MAX_ITEMS_RETURNED);
 
     const payload = { items: ranked, generated_at: new Date().toISOString() };

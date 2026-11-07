@@ -14,7 +14,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // @ts-ignore
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // @ts-ignore
-import { AwsClient } from "https://esm.sh/aws4fetch@1";
+import { AwsClient } from "https://esm.sh/aws4fetch@1.0.18";
 import { corsHeaders } from "../_shared/cors.ts";
 
 serve(async (req: Request) => {
@@ -81,6 +81,14 @@ serve(async (req: Request) => {
       );
     }
 
+    // Strict prefix check: ensure the object key belongs to the caller's user id
+    if (!fileRow.r2_key.startsWith(`${user.id}/`)) {
+      return new Response(
+        JSON.stringify({ success: false, reason: "Forbidden: key prefix does not match user id" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const r2AccountId = Deno.env.get("R2_ACCOUNT_ID");
     const r2AccessKeyId = Deno.env.get("R2_ACCESS_KEY_ID");
     const r2SecretAccessKey = Deno.env.get("R2_SECRET_ACCESS_KEY");
@@ -120,9 +128,12 @@ serve(async (req: Request) => {
       JSON.stringify({ success: true }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
-  } catch (err: any) {
+  } catch (err) {
     return new Response(
-      JSON.stringify({ success: false, reason: err?.message || "Internal server error" }),
+      JSON.stringify({
+        success: false,
+        reason: err instanceof Error ? err.message : "Internal server error",
+      }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

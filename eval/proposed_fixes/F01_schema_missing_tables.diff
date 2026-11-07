@@ -1,0 +1,90 @@
+diff --git a/supabase/migrations/0002_core_schema_and_policies.sql b/supabase/migrations/0002_core_schema_and_policies.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0002_core_schema_and_policies.sql
+@@ -0,0 +1,84 @@
++-- 0002_core_schema_and_policies.sql
++-- Creates missing tables and establishes zero-trust RLS policies
++
++-- ============================================================
++-- 1. CHAT ROOMS & MESSAGES
++-- ============================================================
++create table if not exists chat_rooms (
++  id uuid primary key default gen_random_uuid(),
++  name text not null,
++  description text,
++  created_at timestamptz not null default now()
++);
++
++alter table chat_rooms enable row level security;
++
++create policy "Authenticated users can read chat rooms"
++  on chat_rooms for select using (auth.role() = 'authenticated');
++
++create table if not exists chat_messages (
++  id uuid primary key default gen_random_uuid(),
++  room_id uuid references chat_rooms(id) on delete cascade not null,
++  sender_id uuid references profiles(id) on delete cascade not null,
++  content text,
++  attachment_url text,
++  attachment_type text check (attachment_type in ('image', 'pdf')),
++  status text not null default 'visible' check (status in ('visible', 'hidden', 'quarantine')),
++  created_at timestamptz not null default now()
++);
++
++alter table chat_messages enable row level security;
++
++create policy "Authenticated users can read visible chat messages"
++  on chat_messages for select
++  using (auth.role() = 'authenticated' and status = 'visible');
++
++-- Ensure real-time messaging receives CDC inserts
++alter publication supabase_realtime add table chat_messages;
++
++-- ============================================================
++-- 2. USER FILES (Cloudflare R2 Metadata)
++-- ============================================================
++create table if not exists user_files (
++  id uuid primary key default gen_random_uuid(),
++  user_id uuid references profiles(id) on delete cascade not null,
++  r2_key text not null unique,
++  file_name text not null,
++  file_size_bytes bigint not null check (file_size_bytes >= 0),
++  file_type text not null,
++  status text not null default 'confirmed' check (status in ('pending', 'confirmed')),
++  expires_at timestamptz,
++  created_at timestamptz not null default now()
++);
++
++alter table user_files enable row level security;
++
++create policy "Users can view their own files"
++  on user_files for select using (auth.uid() = user_id);
++
++create policy "Users can delete their own files"
++  on user_files for delete using (auth.uid() = user_id);
++
++-- ============================================================
++-- 3. STUDY SCHEDULE ITEMS
++-- ============================================================
++create table if not exists study_schedule_items (
++  id uuid primary key default gen_random_uuid(),
++  user_id uuid references profiles(id) on delete cascade not null,
++  title text not null,
++  topic text not null,
++  scheduled_date date not null,
++  duration_minutes integer not null check (duration_minutes between 10 and 240),
++  completed boolean not null default false,
++  source text not null default 'ai' check (source in ('ai', 'manual')),
++  created_at timestamptz not null default now()
++);
++
++alter table study_schedule_items enable row level security;
++
++create policy "Users manage their own study schedule"
++  on study_schedule_items for all using (auth.uid() = user_id);
++
++create index if not exists idx_chat_messages_room on chat_messages (room_id, created_at desc);
++create index if not exists idx_user_files_user on user_files (user_id);
++create index if not exists idx_study_schedule_user on study_schedule_items (user_id, scheduled_date);
+

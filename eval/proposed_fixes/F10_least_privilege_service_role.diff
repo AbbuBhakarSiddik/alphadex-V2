@@ -1,0 +1,73 @@
+diff --git a/supabase/functions/ai-tutor-chat/index.ts b/supabase/functions/ai-tutor-chat/index.ts
+--- a/supabase/functions/ai-tutor-chat/index.ts
++++ b/supabase/functions/ai-tutor-chat/index.ts
+@@ -174,10 +174,6 @@ serve(async (req: Request) => {
+     const userClient = createClient(
+       Deno.env.get("SUPABASE_URL")!,
+       Deno.env.get("SUPABASE_ANON_KEY")!,
+       { global: { headers: { Authorization: authHeader } } }
+     );
+-
+-    const serviceClient = createClient(
+-      Deno.env.get("SUPABASE_URL")!,
+-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+-    );
+ 
+@@ -303,3 +299,3 @@ serve(async (req: Request) => {
+     // 3. On success: insert two rows into chat_history using user-scoped client
+-    const { error: insertError } = await serviceClient.from("chat_history").insert([
++    const { error: insertError } = await userClient.from("chat_history").insert([
+       {
+diff --git a/supabase/functions/generate-study-plan/index.ts b/supabase/functions/generate-study-plan/index.ts
+--- a/supabase/functions/generate-study-plan/index.ts
++++ b/supabase/functions/generate-study-plan/index.ts
+@@ -56,6 +56,2 @@ serve(async (req: Request) => {
+-    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+-
+-    if (!supabaseUrl || !supabaseAnonKey || !supabaseServiceKey) {
++    if (!supabaseUrl || !supabaseAnonKey) {
+       return new Response(
+@@ -69,3 +65,0 @@ serve(async (req: Request) => {
+-    const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
+-
+@@ -250,3 +243,3 @@ serve(async (req: Request) => {
+-    // Insert with service role client
+-    const { data: inserted, error: insertError } = await serviceClient
++    // Insert using userClient scoped under RLS
++    const { data: inserted, error: insertError } = await userClient
+       .from("study_schedule_items")
+diff --git a/supabase/functions/search-content/index.ts b/supabase/functions/search-content/index.ts
+--- a/supabase/functions/search-content/index.ts
++++ b/supabase/functions/search-content/index.ts
+@@ -82,21 +82,29 @@ serve(async (req) => {
+     try {
++        const authHeader = req.headers.get("Authorization");
++        if (!authHeader) {
++            return new Response(JSON.stringify({ error: "Unauthorized" }), {
++                status: 401,
++                headers: { ...corsHeaders, "Content-Type": "application/json" },
++            });
++        }
++
+         const { query } = await req.json();
+         if (!query || typeof query !== "string" || !query.trim()) {
+             return new Response(JSON.stringify({ error: "Query is required" }), {
+                 status: 400,
+                 headers: { ...corsHeaders, "Content-Type": "application/json" },
+             });
+         }
+ 
+-        const serviceClient = createClient(
++        const userClient = createClient(
+             Deno.env.get("SUPABASE_URL")!,
+-            Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
++            Deno.env.get("SUPABASE_ANON_KEY")!,
++            { global: { headers: { Authorization: authHeader } } }
+         );
+ 
+         const [contentResults, paperResults] = await Promise.all([
+-            searchContentItems(serviceClient, query),
++            searchContentItems(userClient, query),
+             searchArxiv(query),
+         ]);
+

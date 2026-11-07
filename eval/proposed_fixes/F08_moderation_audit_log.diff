@@ -1,0 +1,48 @@
+diff --git a/supabase/migrations/0006_moderation_log.sql b/supabase/migrations/0006_moderation_log.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0006_moderation_log.sql
+@@ -0,0 +1,18 @@
++-- 0006_moderation_log.sql
++-- Audit log tracking content moderation outcomes without storing sensitive content
++
++create table if not exists public.moderation_log (
++  id uuid primary key default gen_random_uuid(),
++  user_id uuid references auth.users(id) on delete set null,
++  decision text not null check (decision in ('clean', 'reject')),
++  reason_category text,
++  model_id text not null,
++  content_type text not null check (content_type in ('text', 'image', 'pdf')),
++  latency_ms integer check (latency_ms >= 0),
++  created_at timestamptz not null default now()
++);
++
++alter table public.moderation_log enable row level security;
++
++-- Intentionally no policies created for authenticated or anon roles.
++-- Only service_role can read or insert.
++create index if not exists idx_moderation_log_user_created on public.moderation_log (user_id, created_at desc);
+diff --git a/supabase/functions/send-chat-message/index.ts b/supabase/functions/send-chat-message/index.ts
+--- a/supabase/functions/send-chat-message/index.ts
++++ b/supabase/functions/send-chat-message/index.ts
+@@ -256,7 +256,18 @@ serve(async (req: Request) => {
+     // 1. Text moderation check
+     if (text && typeof text === "string" && text.trim().length > 0) {
++      const t0 = Date.now();
+       const textMod = await moderateText(text.trim(), geminiApiKey);
++      const latencyMs = Date.now() - t0;
++
++      // Log moderation event via serviceClient without storing message content
++      await serviceClient.from("moderation_log").insert({
++        user_id: user.id,
++        decision: textMod.isClean ? "clean" : "reject",
++        reason_category: textMod.reason?.slice(0, 100) || null,
++        model_id: "gemini-flash-latest",
++        content_type: "text",
++        latency_ms: latencyMs,
++      }).catch(() => {});
++
+       if (!textMod.isClean) {
+         if (attachmentPath) {
+           await serviceClient.storage.from("chat-pending").remove([attachmentPath]);
+

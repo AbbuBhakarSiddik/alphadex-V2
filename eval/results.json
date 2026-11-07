@@ -1,0 +1,182 @@
+{
+  "timestamp": "2026-11-07T12:13:00+05:30",
+  "git_commit": "265cf791c2e632757523a1038dd6270364fd1252",
+  "phase": "PHASE 1: CODE AUDIT",
+  "audit": {
+    "A1_send_chat_message": {
+      "provider_non_2xx": "Returns { isClean: false, reason: 'Moderation service error (status): ...' } (lines 112-118, 168-174). Deletes pending storage file; returns HTTP 200 with { success: false, reason }; no database insert.",
+      "timeout": "fetch has no timeout configured. Network/runtime timeouts catch in catch (err) returning { isClean: false } (lines 129-134, 185-190). Deletes pending file; returns { success: false }; fails closed.",
+      "rate_limit": "Provider 429 is treated as non-2xx (!res.ok). Fails closed with { isClean: false }; deletes pending attachment; returns { success: false }; no message insert.",
+      "malformed_output": "Non-JSON response triggers catch block ({ isClean: false }). Schema missing or empty string causes reply.toUpperCase().startsWith('CLEAN') to evaluate to false (lines 123-128, 179-184). Fails closed.",
+      "classifier_unsafe": "reply.toUpperCase().startsWith('CLEAN') is false. Parses reason from reply, returns { isClean: false, reason }. Deletes attachment from chat-pending; returns { success: false, reason }.",
+      "unauthorized_promotion_or_insert": "No unapproved paths. chat-attachments upload (lines 364-370) and chat_messages insert (lines 388-399) only execute after text and attachment moderation pass. If rejection occurs, chat-pending file is purged and response returns early."
+    },
+    "A2_prompt_escaping_and_templates": {
+      "delimited_or_escaped": false,
+      "findings": "User input is directly interpolated into prompt strings via JS template literals without tag encapsulation or character escaping in both send-chat-message and generate-study-plan. In ai-tutor-chat, topics and engagement titles are interpolated directly into systemPrompt string without escaping.",
+      "templates": {
+        "text_moderation": "Is this message toxic, harassing, or harmful? Respond with only CLEAN or REJECT: <reason>\\n\\nMessage: \"${text}\"",
+        "image_moderation": "Evaluate this image for harmful, explicit, adult, violent, or dangerous content. Respond with only CLEAN or REJECT: <reason>.",
+        "tutor_system_prompt": "You are Alphadex's AI study guide. This learner's interests: ${topicsText}. They've recently engaged with: ${titlesText}. Give encouraging, concise, educational guidance that references their actual learning activity where relevant — don't just answer generically. Format your response using clean markdown — use **bold** for key terms, ## headings only when organizing a genuinely multi-part answer, and - bullet points for lists. Do not wrap your entire response in a code block."
+      }
+    },
+    "A3_upload_verification_and_quota": {
+      "confirm_upload_verification": {
+        "object_existence": false,
+        "size_verification": false,
+        "key_prefix_check": false,
+        "owner_verification": "Sets user_id = user.id from verified auth token; does not verify r2Key prefix matches user.id",
+        "content_type_verification": false
+      },
+      "get_upload_url_validation": {
+        "validates_size": "Checks typeof fileSizeBytes === 'number' && fileSizeBytes > 0 and cumulative usage + fileSizeBytes <= 5GB",
+        "validates_type": false
+      },
+      "quota_check_atomicity": "Sum-then-issue (non-atomic). TOCTOU race condition exists across concurrent upload URL requests.",
+      "presigned_url_expiry_seconds": "NOT DETERMINED (aws4fetch defaults to AWS SigV4 standard 86400s / 24 hours when signQuery: true without explicit expiresIn option)",
+      "unconfirmed_object_cleanup": "None (no lifecycle rule, cron, or cleanup routine found in repository)"
+    },
+    "A4_rls_and_service_role": {
+      "tables_with_rls_in_migration": [
+        "profiles",
+        "interests",
+        "followed_channels",
+        "content_items",
+        "user_actions",
+        "feed_cache",
+        "chat_history"
+      ],
+      "untracked_tables_referenced_in_code": [
+        "chat_messages",
+        "user_files",
+        "study_schedule_items"
+      ],
+      "client_insert_update_on_chat_messages": false,
+      "client_insert_update_on_feed_cache": false,
+      "service_role_usage_locations": [
+        {
+          "file": "supabase/functions/ai-tutor-chat/index.ts",
+          "lines": "174-177, 303-314",
+          "purpose": "Inserts user and assistant turns into chat_history"
+        },
+        {
+          "file": "supabase/functions/feed-rank/index.ts",
+          "lines": "262-265, 316-318, 330-358, 415-418",
+          "purpose": "Upserts ingested content into shared content_items and writes computed feeds into feed_cache"
+        },
+        {
+          "file": "supabase/functions/generate-study-plan/index.ts",
+          "lines": "56-70, 250-255",
+          "purpose": "Inserts generated schedule rows into study_schedule_items"
+        },
+        {
+          "file": "supabase/functions/search-content/index.ts",
+          "lines": "91-94, 55-60",
+          "purpose": "Executes full-text search against content_items"
+        },
+        {
+          "file": "supabase/functions/send-chat-message/index.ts",
+          "lines": "213-216, 260-385, 388-399",
+          "purpose": "Downloads/removes files in chat-pending, uploads to chat-attachments, and inserts verified rows into chat_messages"
+        }
+      ]
+    },
+    "A5_google_oauth_pkce": {
+      "uses_pkce": false,
+      "flow_type": "OAuth 2.0 Implicit Grant with URL hash token parsing (parseUrlParams extracting access_token & refresh_token, passed to supabase.auth.setSession)",
+      "evidence_file": "src/features/auth/api.ts",
+      "evidence_lines": "62-98"
+    },
+    "A6_scoring_algorithm": {
+      "formula": "S = Math.round((recencyScore * 40 + followedBoost + priorityBoost + interestBoost + likedBoost) * 100) / 100",
+      "constants": {
+        "RECENCY_HALF_LIFE_HOURS": 48,
+        "RECENCY_MAX_POINTS": 40,
+        "FOLLOW_BOOST": 30,
+        "PRIORITY_MULTIPLIER": 4,
+        "INTEREST_MATCH_PER_TOPIC": 8,
+        "ENGAGEMENT_BOOST": 6
+      },
+      "age_clamp": "None (Math.max(0, ageHours) is missing; future published_at dates yield negative age and inflate score above 40)",
+      "keyword_matching": "haystack.includes(topic) using .toLowerCase(). No word boundary checks (\b) and no stemming. Distinct matched topics from interestTopics list are counted.",
+      "tie_breaker": "None (uses JavaScript sort ((a, b) => b.score - a.score) without secondary comparator)",
+      "candidate_pool_filter": "Union of up to 300 items from followed channels and up to 300 items matching interest topics via PostgreSQL ilike OR filter. Merged by ID (max 600 candidates), sorted by score, sliced to top 50.",
+      "differences_from_formula_prompt": [
+        "Priority term (+4P) is strictly nested inside followed channel check (cannot apply without follow F=1)",
+        "No age clamp (max(0, ...)) on ageHours",
+        "If published_at is null, recency term is 0",
+        "Output is rounded to 2 decimal places via Math.round(score * 100) / 100"
+      ]
+    },
+    "A7_rate_limiting_moderation_payloads": {
+      "rate_limiting": "None across all Edge Functions (only 30-min cache TTL on feed-rank when forceRefresh is false)",
+      "audit_logging": "None (moderation rejections do not write to any database table or audit log)",
+      "retention_deletion": "Immediate deletion of rejected files in chat-pending; delete-file function deletes R2 object and user_files row; database foreign key ON DELETE CASCADE. No automated retention or scheduled TTL deletion.",
+      "payload_minimization": {
+        "send_chat_message": "Only user message text or raw base64 image bytes sent to Gemini. No user IDs or profile metadata.",
+        "ai_tutor_chat": "System prompt includes topics (interests) and engaged titles (user_actions -> content_items). Conversation history includes last 10 messages (role and content). Current message text sent. No user IDs, names, or emails sent."
+      },
+      "provider_model_aliases": {
+        "send_chat_message": {
+          "primary": "gemini-flash-latest",
+          "fallback": "none",
+          "timeout_ms": null
+        },
+        "ai_tutor_chat": {
+          "primary": "gemini-pro-latest",
+          "fallback": "Groq openai/gpt-oss-20b",
+          "timeout_ms": 15000
+        },
+        "generate_study_plan": {
+          "primary": "gemini-pro-latest",
+          "fallback": "none",
+          "timeout_ms": 15000
+        }
+      }
+    },
+    "A8_per_learner_call_profile": {
+      "typical_session": {
+        "edge_function_invocations": 4,
+        "youtube_search_list_calls": {
+          "cache_hit": 0,
+          "cache_miss": "C + T (where C = followed channels count, T = interest topics count)"
+        },
+        "llm_api_calls": {
+          "text_only": 2,
+          "with_attachment": 3,
+          "with_fallback": 3
+        },
+        "realtime_messages": 1
+      }
+    },
+    "A9_dependency_versions_and_test_metrics": {
+      "versions": {
+        "expo": "57.0.32 (declared: ~57.0.32)",
+        "react_native": "0.86.3 (declared: 0.86.3)",
+        "expo_router": "57.0.30 (declared: ~57.0.30)",
+        "jest": "29.7.0 (declared: ^29.7.0)",
+        "deno_std": "0.224.0",
+        "supabase_js_client": "2.110.6 (declared: ^2.110.2)",
+        "supabase_js_deno": "esm.sh/@supabase/supabase-js@2"
+      },
+      "jest_tests": {
+        "suites_passed": 1,
+        "suites_total": 1,
+        "tests_passed": 5,
+        "tests_total": 5,
+        "coverage": {
+          "statements_pct": 85.0,
+          "branches_pct": 85.71,
+          "functions_pct": 40.0,
+          "lines_pct": 85.0,
+          "uncovered_lines": "74-76 (rankFeed)"
+        }
+      },
+      "tsc_status": {
+        "exit_code": 0,
+        "error_count": 0
+      }
+    }
+  }
+}
+
