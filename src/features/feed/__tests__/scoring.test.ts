@@ -1,4 +1,4 @@
-import { scoreContentItem } from "../scoring";
+import { scoreContentItem, rankFeed, matchesWordBoundary, filterCandidatePool } from "../scoring";
 import type { ContentItem } from "../types";
 
 function makeItem(overrides: Partial<ContentItem> = {}): ContentItem {
@@ -34,6 +34,21 @@ describe("scoreContentItem", () => {
     const oldScore = scoreContentItem({ item: old, ...baseContext });
 
     expect(recentScore).toBeGreaterThan(oldScore);
+  });
+
+  it("clamps future dates to ageHours = 0 (prevents exponential score explosion)", () => {
+    // 2 days in the future
+    const futureItem = makeItem({
+      published_at: new Date(Date.now() + 1000 * 60 * 60 * 48).toISOString(),
+    });
+    const nowItem = makeItem({ published_at: new Date().toISOString() });
+
+    const futureScore = scoreContentItem({ item: futureItem, ...baseContext });
+    const nowScore = scoreContentItem({ item: nowItem, ...baseContext });
+
+    // Both should receive the maximum capped recency score of 40 points
+    expect(futureScore).toBe(40);
+    expect(nowScore).toBe(40);
   });
 
   it("boosts items from followed channels", () => {
@@ -83,6 +98,43 @@ describe("scoreContentItem", () => {
     expect(match).toBeGreaterThan(noMatch);
   });
 
+  it("enforces whole word boundary matching (no false substring matches)", () => {
+    // Topic 'ai' must not match 'chair' or 'training'
+    const chairItem = makeItem({ title: "Comfortable ergonomic chair review", description: "Desk setup" });
+    const aiItem = makeItem({ title: "Modern AI architectures", description: "Transformers" });
+
+    const chairScore = scoreContentItem({
+      item: chairItem,
+      ...baseContext,
+      interestTopics: ["ai"],
+    });
+    const aiScore = scoreContentItem({
+      item: aiItem,
+      ...baseContext,
+      interestTopics: ["ai"],
+    });
+
+    // Chair has 0 topic boost (+0), AI item has topic boost (+8)
+    expect(aiScore - chairScore).toBe(8);
+  });
+
+  it("counts distinct matched topics only once", () => {
+    // Item mentions 'python' 5 times in title and description
+    const item = makeItem({
+      title: "Python for beginners: Python tips, Python code",
+      description: "Learn Python and Python libraries",
+    });
+
+    const score = scoreContentItem({
+      item,
+      ...baseContext,
+      interestTopics: ["python"],
+    });
+
+    // Recency (40) + single distinct topic match (8) = 48
+    expect(score).toBe(48);
+  });
+
   it("gives a small boost for channels the user has liked before, even if unfollowed", () => {
     const item = makeItem({ channel_id: "chan-2" });
 
@@ -94,5 +146,58 @@ describe("scoreContentItem", () => {
     });
 
     expect(withHistory).toBeGreaterThan(noHistory);
+  });
+});
+
+describe("rankFeed", () => {
+  it("sorts items by score descending", () => {
+    const itemA = makeItem({ id: "a", title: "General talk" });
+    const itemB = makeItem({ id: "b", title: "Machine learning masterclass" });
+
+    const ranked = rankFeed([itemA, itemB], {
+      ...baseContext,
+      interestTopics: ["machine learning"],
+    });
+
+    expect(ranked[0].item.id).toBe("b");
+    expect(ranked[1].item.id).toBe("a");
+  });
+
+  it("breaks score ties by published date descending (newer first)", () => {
+    const oldDate = new Date(Date.now() - 1000 * 60 * 60 * 200).toISOString();
+    const olderDate = new Date(Date.now() - 1000 * 60 * 60 * 300).toISOString();
+
+    // Both have 0 recency decay difference if we artificially align score or use same age
+    const item1 = makeItem({ id: "older-item", published_at: olderDate, title: "Same" });
+    const item2 = makeItem({ id: "newer-item", published_at: oldDate, title: "Same" });
+
+    const ranked = rankFeed([item1, item2], baseContext);
+    expect(ranked[0].item.id).toBe("newer-item");
+  });
+
+  it("breaks exact score and date ties deterministically by item ID ascending", () => {
+    const fixedDate = new Date(Date.now() - 1000 * 60 * 60 * 10).toISOString();
+    const itemZ = makeItem({ id: "item-z", published_at: fixedDate, title: "Identical" });
+    const itemA = makeItem({ id: "item-a", published_at: fixedDate, title: "Identical" });
+
+    const ranked = rankFeed([itemZ, itemA], baseContext);
+    expect(ranked[0].item.id).toBe("item-a");
+    expect(ranked[1].item.id).toBe("item-z");
+  });
+});
+
+describe("filterCandidatePool", () => {
+  it("retains items matching followed channels or interest topics via word boundaries", () => {
+    const followedItem = makeItem({ id: "1", channel_id: "followed-chan", title: "Random" });
+    const topicItem = makeItem({ id: "2", channel_id: "other", title: "Physics lecture" });
+    const unrelatedItem = makeItem({ id: "3", channel_id: "other", title: "Cooking recipe" });
+
+    const filtered = filterCandidatePool(
+      [followedItem, topicItem, unrelatedItem],
+      ["physics"],
+      new Set(["followed-chan"])
+    );
+
+    expect(filtered.map((i) => i.id)).toEqual(["1", "2"]);
   });
 });
