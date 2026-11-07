@@ -1,0 +1,76 @@
+diff --git a/supabase/functions/feed-rank/index.ts b/supabase/functions/feed-rank/index.ts
+--- a/supabase/functions/feed-rank/index.ts
++++ b/supabase/functions/feed-rank/index.ts
+@@ -103,45 +103,77 @@ async function filterShorts(apiKey: string, rows: any[]): Promise<any[]> {
++// In-memory cache for channel -> uploads playlist ID mapping (persists across warm isolates)
++const uploadsPlaylistCache = new Map<string, string>();
++
++async function resolveUploadsPlaylist(apiKey: string, channelId: string): Promise<string | null> {
++  if (uploadsPlaylistCache.has(channelId)) {
++    return uploadsPlaylistCache.get(channelId)!;
++  }
++  try {
++    const url = `https://www.googleapis.com/youtube/v3/channels?key=${apiKey}&id=${channelId}&part=contentDetails`;
++    const res = await fetch(url);
++    if (!res.ok) return null;
++    const json = await res.json();
++    const uploadsId = json.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
++    if (uploadsId) {
++      uploadsPlaylistCache.set(channelId, uploadsId);
++      return uploadsId;
++    }
++  } catch {
++    return null;
++  }
++  return null;
++}
++
+ async function ingestYouTube(
+   service: ReturnType<typeof createClient>,
+   channelIds: string[]
+ ) {
+   const apiKey = Deno.env.get("YOUTUBE_API_KEY");
+   if (!apiKey || channelIds.length === 0) return;
+ 
+   for (const channelId of channelIds) {
+     try {
+-      const url = `https://www.googleapis.com/youtube/v3/search?key=${apiKey}&channelId=${channelId}&part=snippet&order=date&maxResults=10&type=video`;
++      // Use playlistItems.list (1 unit) instead of search.list (100 units)
++      const uploadsPlaylistId = await resolveUploadsPlaylist(apiKey, channelId);
++      let items: any[] = [];
++
++      if (uploadsPlaylistId) {
++        const playlistUrl = `https://www.googleapis.com/youtube/v3/playlistItems?key=${apiKey}&playlistId=${uploadsPlaylistId}&part=snippet&maxResults=10`;
++        const res = await fetch(playlistUrl);
++        if (res.ok) {
++          const json = await res.json();
++          items = (json.items ?? []).map((v: any) => ({
++            id: { videoId: v.snippet?.resourceId?.videoId },
++            snippet: v.snippet,
++          }));
++        }
++      }
++
++      // Fallback to search.list only if playlist resolution failed
++      if (items.length === 0 && !uploadsPlaylistId) {
++        const searchUrl = `https://www.googleapis.com/youtube/v3/search?key=${apiKey}&channelId=${channelId}&part=snippet&order=date&maxResults=10&type=video`;
++        const res = await fetch(searchUrl);
++        if (res.ok) {
++          const json = await res.json();
++          items = json.items ?? [];
++        }
++      }
++
+       const rows = (items ?? [])
+         .map((v: any) => ({
+           source: "youtube",
+           external_id: v.id?.videoId,
+           title: v.snippet?.title,
+           description: v.snippet?.description ?? null,
+           thumbnail_url: v.snippet?.thumbnails?.medium?.url ?? null,
+           channel_id: channelId,
+           published_at: v.snippet?.publishedAt ?? null,
+           metadata: {},
+         }))
+         .filter((r: any) => r.external_id && r.title);
+

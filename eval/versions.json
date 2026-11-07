@@ -1,0 +1,72 @@
+{
+  "timestamp": "2026-11-07T12:59:00+05:30",
+  "git_commit": "265cf791c2e632757523a1038dd6270364fd1252",
+  "frameworks_and_dependencies": {
+    "expo": {
+      "declared": "~57.0.32",
+      "installed": "57.0.32"
+    },
+    "react_native": {
+      "declared": "0.86.3",
+      "installed": "0.86.3"
+    },
+    "expo_router": {
+      "declared": "~57.0.30",
+      "installed": "57.0.30"
+    },
+    "jest": {
+      "declared": "^29.7.0",
+      "installed": "29.7.0",
+      "jest_expo": "57.0.6"
+    },
+    "deno_std": {
+      "edge_function_import": "https://deno.land/std@0.224.0/http/server.ts",
+      "version": "0.224.0"
+    },
+    "supabase_js": {
+      "client_declared": "^2.110.2",
+      "client_installed": "2.110.6",
+      "deno_edge_functions": "https://esm.sh/@supabase/supabase-js@2"
+    },
+    "typescript": {
+      "declared": "~6.0.3",
+      "installed": "6.0.3"
+    }
+  },
+  "llm_provider_models_and_aliases": {
+    "send_chat_message": {
+      "role": "content_moderation",
+      "provider": "google_generative_language",
+      "model_alias": "gemini-flash-latest",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
+      "fallback": null,
+      "timeout_ms": null,
+      "timeout_note": "No AbortSignal or timeout is configured in baseline code (supabase/functions/send-chat-message/index.ts lines 100-110, 148-166). Proposed fix F3 introduces AbortSignal.timeout(10000)."
+    },
+    "ai_tutor_chat_primary": {
+      "role": "ai_tutor",
+      "provider": "google_generative_language",
+      "model_alias": "gemini-pro-latest",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent",
+      "timeout_ms": 15000,
+      "timeout_note": "Configured via REQUEST_TIMEOUT_MS in supabase/functions/ai-tutor-chat/index.ts line 16."
+    },
+    "ai_tutor_chat_fallback": {
+      "role": "ai_tutor_fallback",
+      "provider": "groq",
+      "model_alias": "openai/gpt-oss-20b",
+      "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+      "timeout_ms": 15000,
+      "timeout_note": "Configured via REQUEST_TIMEOUT_MS in supabase/functions/ai-tutor-chat/index.ts line 16."
+    },
+    "generate_study_plan": {
+      "role": "curriculum_generation",
+      "provider": "google_generative_language",
+      "model_alias": "gemini-pro-latest",
+      "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro-latest:generateContent",
+      "fallback": null,
+      "timeout_ms": 15000,
+      "timeout_note": "Configured via REQUEST_TIMEOUT_MS in supabase/functions/generate-study-plan/index.ts line 18."
+    }
+  }
+}

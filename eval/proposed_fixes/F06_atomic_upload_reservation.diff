@@ -1,0 +1,124 @@
+diff --git a/supabase/functions/get-upload-url/index.ts b/supabase/functions/get-upload-url/index.ts
+--- a/supabase/functions/get-upload-url/index.ts
++++ b/supabase/functions/get-upload-url/index.ts
+@@ -20,6 +20,19 @@ declare const Deno: any;
+ const MAX_STORAGE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
++const MAX_PER_FILE_BYTES = 100 * 1024 * 1024; // 100 MB
++const PRESIGNED_URL_TTL_SECONDS = 300; // 5 minutes
++
++const ALLOWED_MIME_TYPES = new Set([
++  "image/png",
++  "image/jpeg",
++  "image/webp",
++  "application/pdf",
++  "text/plain",
++  "application/json",
++  "application/zip",
++  "application/octet-stream",
++]);
+ 
+ serve(async (req: Request) => {
+@@ -64,36 +77,39 @@ serve(async (req: Request) => {
+     if (!fileName || typeof fileSizeBytes !== "number" || fileSizeBytes <= 0) {
+       return new Response(
+         JSON.stringify({ success: false, reason: "Invalid file metadata" }),
+         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+       );
+     }
+ 
++    if (fileSizeBytes > MAX_PER_FILE_BYTES) {
++      return new Response(
++        JSON.stringify({ success: false, reason: `File exceeds 100MB per-file limit` }),
++        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
++    const safeFileType = fileType || "application/octet-stream";
++    if (!ALLOWED_MIME_TYPES.has(safeFileType)) {
++      return new Response(
++        JSON.stringify({ success: false, reason: `Disallowed file type: ${safeFileType}` }),
++        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
+     const sanitizedFileName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+     const r2Key = `${user.id}/${crypto.randomUUID()}-${sanitizedFileName}`;
+ 
+-    // Check current usage of caller
+-    const { data: files, error: usageError } = await userClient
+-      .from("user_files")
+-      .select("file_size_bytes")
+-      .eq("user_id", user.id);
+-
+-    if (usageError) {
++    // Atomically reserve upload quota via PostgreSQL transaction RPC
++    const { data: reservationSuccess, error: rpcError } = await userClient.rpc("reserve_upload_quota", {
++      p_r2_key: r2Key,
++      p_file_name: sanitizedFileName,
++      p_file_size_bytes: fileSizeBytes,
++      p_file_type: safeFileType,
++      p_max_total_bytes: MAX_STORAGE_BYTES,
++      p_ttl_seconds: PRESIGNED_URL_TTL_SECONDS,
++    });
++
++    if (rpcError || !reservationSuccess) {
+       return new Response(
+         JSON.stringify({
+           success: false,
+-          reason: "Storage full. Delete some files to free up space.",
++          reason: rpcError?.message || "Storage quota full or reservation rejected.",
+         }),
+         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+       );
+     }
+ 
+     const r2AccountId = Deno.env.get("R2_ACCOUNT_ID");
+@@ -118,7 +134,7 @@ serve(async (req: Request) => {
+-    const endpoint = `https://${r2AccountId}.r2.cloudflarestorage.com/${r2BucketName}/${r2Key}`;
++    const endpoint = `https://${r2AccountId}.r2.cloudflarestorage.com/${r2BucketName}/${r2Key}?X-Amz-Expires=${PRESIGNED_URL_TTL_SECONDS}`;
+ 
+     // Sign the PUT request as a presigned query URL
+     const signedRequest = await aws.sign(new Request(endpoint, { method: "PUT" }), {
+diff --git a/supabase/migrations/0004_atomic_quota_reservation.sql b/supabase/migrations/0004_atomic_quota_reservation.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0004_atomic_quota_reservation.sql
+@@ -0,0 +1,38 @@
++-- 0004_atomic_quota_reservation.sql
++-- Implements atomic quota check and reservation to eliminate TOCTOU race condition
++
++create or replace function public.reserve_upload_quota(
++  p_r2_key text,
++  p_file_name text,
++  p_file_size_bytes bigint,
++  p_file_type text,
++  p_max_total_bytes bigint default 5368709120,
++  p_ttl_seconds int default 300
++) returns boolean as $$
++declare
++  v_caller_id uuid := auth.uid();
++  v_current_usage bigint;
++begin
++  if v_caller_id is null then
++    raise exception 'Unauthorized';
++  end if;
++
++  -- Lock rows for this user to serialize concurrent reservation attempts
++  perform pg_advisory_xact_lock(hashtext(v_caller_id::text));
++
++  select coalesce(sum(file_size_bytes), 0) into v_current_usage
++  from public.user_files
++  where user_id = v_caller_id
++    and (status = 'confirmed' or (status = 'pending' and expires_at > now()));
++
++  if (v_current_usage + p_file_size_bytes) > p_max_total_bytes then
++    return false;
++  end if;
++
++  insert into public.user_files (user_id, r2_key, file_name, file_size_bytes, file_type, status, expires_at)
++  values (v_caller_id, p_r2_key, p_file_name, p_file_size_bytes, p_file_type, 'pending', now() + (p_ttl_seconds || ' seconds')::interval);
++
++  return true;
++end;
++$$ language plpgsql security definer;
+

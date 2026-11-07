@@ -1,0 +1,24 @@
+[2026-11-07T12:10:37+05:30]
+Git Commit: 265cf791c2e632757523a1038dd6270364fd1252
+Command: npx jest --coverage
+
+PASS src/features/feed/__tests__/scoring.test.ts (8.033 s)
+  scoreContentItem
+    √ gives a recent item a higher recency contribution than an old one (10 ms)
+    √ boosts items from followed channels (1 ms)
+    √ scales the followed-channel boost with priority (1 ms)
+    √ boosts items matching interest topics
+    √ gives a small boost for channels the user has liked before, even if unfollowed (1 ms)
+
+------------|---------|----------|---------|---------|-------------------
+File        | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+------------|---------|----------|---------|---------|-------------------
+All files   |      85 |    85.71 |      40 |      85 |                   
+ scoring.ts |      85 |    85.71 |      40 |      85 | 74-76             
+------------|---------|----------|---------|---------|-------------------
+Test Suites: 1 passed, 1 total
+Tests:       5 passed, 5 total
+Snapshots:   0 total
+Time:        21.973 s
+Ran all test suites.
+

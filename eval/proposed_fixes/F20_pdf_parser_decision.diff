@@ -1,0 +1,61 @@
+diff --git a/supabase/functions/send-chat-message/index.ts b/supabase/functions/send-chat-message/index.ts
+--- a/supabase/functions/send-chat-message/index.ts
++++ b/supabase/functions/send-chat-message/index.ts
+@@ -10,6 +10,8 @@ declare const Deno: any;
+ // @ts-ignore
+ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+ // @ts-ignore
+ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
++// Lightweight Deflate/Inflate engine (15KB, pure JS) to decompress PDF FlateDecode streams
++import pako from "https://esm.sh/pako@2.1.0";
+ import { corsHeaders } from "../_shared/cors.ts";
+ 
+@@ -65,22 +67,41 @@ function isPdf(bytes: Uint8Array): boolean {
+ function extractPdfText(bytes: Uint8Array): string {
+   const textDecoder = new TextDecoder("latin1");
+   const raw = textDecoder.decode(bytes);
+ 
+   let extracted = "";
+ 
+-  // Extract from BT ... ET blocks
+-  const btMatches = raw.matchAll(/BT[\s\S]*?ET/g);
+-  for (const match of btMatches) {
+-    const block = match[0];
+-    const strMatches = block.matchAll(/\((.*?)\)/g);
+-    for (const sm of strMatches) {
+-      if (sm[1]) {
+-        extracted += sm[1] + " ";
++  // Handle compressed streams: match stream ... endstream blocks
++  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
++  let match: RegExpExecArray | null;
++
++  while ((match = streamRegex.exec(raw)) !== null) {
++    const rawStreamStr = match[1];
++    const streamBytes = new Uint8Array(rawStreamStr.length);
++    for (let i = 0; i < rawStreamStr.length; i++) {
++      streamBytes[i] = rawStreamStr.charCodeAt(i);
++    }
++
++    let streamContent = rawStreamStr;
++    try {
++      // Attempt FlateDecode decompression via pako
++      const decompressed = pako.inflate(streamBytes);
++      streamContent = textDecoder.decode(decompressed);
++    } catch {
++      // Uncompressed stream fallback
++    }
++
++    // Extract from BT ... ET blocks
++    const btMatches = streamContent.matchAll(/BT[\s\S]*?ET/g);
++    for (const bt of btMatches) {
++      const strMatches = bt[0].matchAll(/\((.*?)\)/g);
++      for (const sm of strMatches) {
++        if (sm[1]) {
++          extracted += sm[1] + " ";
++        }
+       }
+     }
+   }
+ 
+   // Unescape standard PDF character escapes
+

@@ -1,0 +1,121 @@
+diff --git a/supabase/functions/confirm-upload/index.ts b/supabase/functions/confirm-upload/index.ts
+--- a/supabase/functions/confirm-upload/index.ts
++++ b/supabase/functions/confirm-upload/index.ts
+@@ -10,8 +10,13 @@ declare const Deno: any;
+ // @ts-ignore
+ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+ // @ts-ignore
++import { AwsClient } from "https://esm.sh/aws4fetch@1";
++// @ts-ignore
+ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+ import { corsHeaders } from "../_shared/cors.ts";
+ 
++const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100MB per-file cap
++const MAX_STORAGE_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB
++
+ serve(async (req: Request) => {
+@@ -58,6 +63,77 @@ serve(async (req: Request) => {
+         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+       );
+     }
+ 
++    // 1. Verify key prefix matches authenticated caller's user id
++    if (!r2Key.startsWith(`${user.id}/`)) {
++      return new Response(
++        JSON.stringify({ success: false, reason: "Forbidden: key prefix does not match authenticated user id" }),
++        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
++    const r2AccountId = Deno.env.get("R2_ACCOUNT_ID");
++    const r2AccessKeyId = Deno.env.get("R2_ACCESS_KEY_ID");
++    const r2SecretAccessKey = Deno.env.get("R2_SECRET_ACCESS_KEY");
++    const r2BucketName = Deno.env.get("R2_BUCKET_NAME");
++
++    if (!r2AccountId || !r2AccessKeyId || !r2SecretAccessKey || !r2BucketName) {
++      return new Response(
++        JSON.stringify({ success: false, reason: "R2 credentials not configured" }),
++        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
++    const aws = new AwsClient({
++      accessKeyId: r2AccessKeyId,
++      secretAccessKey: r2SecretAccessKey,
++      service: "s3",
++      region: "auto",
++    });
++
++    const endpoint = `https://${r2AccountId}.r2.cloudflarestorage.com/${r2BucketName}/${r2Key}`;
++
++    // 2. Perform R2 HEAD request to verify object exists and read true size
++    const headRes = await aws.fetch(endpoint, { method: "HEAD" });
++    if (!headRes.ok) {
++      return new Response(
++        JSON.stringify({ success: false, reason: "Object not found in R2 storage" }),
++        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
++    const contentLengthHeader = headRes.headers.get("content-length");
++    const actualSizeBytes = contentLengthHeader ? parseInt(contentLengthHeader, 10) : 0;
++    const actualContentType = headRes.headers.get("content-type") || fileType || "application/octet-stream";
++
++    // 3. Verify per-file size cap
++    if (actualSizeBytes <= 0 || actualSizeBytes > MAX_FILE_SIZE_BYTES) {
++      await aws.fetch(endpoint, { method: "DELETE" }).catch(() => {});
++      return new Response(
++        JSON.stringify({ success: false, reason: `File size (${actualSizeBytes} bytes) exceeds 100MB limit` }),
++        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
++    // 4. Verify total storage quota
++    const { data: existingFiles } = await userClient
++      .from("user_files")
++      .select("file_size_bytes")
++      .eq("user_id", user.id);
++
++    const currentUsage = (existingFiles ?? []).reduce(
++      (acc: number, f: any) => acc + (Number(f.file_size_bytes) || 0),
++      0
++    );
++
++    if (currentUsage + actualSizeBytes > MAX_STORAGE_BYTES) {
++      await aws.fetch(endpoint, { method: "DELETE" }).catch(() => {});
++      return new Response(
++        JSON.stringify({ success: false, reason: "Storage quota exceeded" }),
++        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
+     const { data, error } = await userClient
+       .from("user_files")
+@@ -66,8 +142,8 @@ serve(async (req: Request) => {
+         user_id: user.id,
+         r2_key: r2Key,
+         file_name: fileName,
+-        file_size_bytes: fileSizeBytes,
+-        file_type: fileType || "application/octet-stream",
++        file_size_bytes: actualSizeBytes,
++        file_type: actualContentType,
+       })
+       .select()
+       .single();
+diff --git a/supabase/functions/delete-file/index.ts b/supabase/functions/delete-file/index.ts
+--- a/supabase/functions/delete-file/index.ts
++++ b/supabase/functions/delete-file/index.ts
+@@ -77,6 +77,14 @@ serve(async (req: Request) => {
+       );
+     }
+ 
++    // Verify that the file's r2_key belongs to the caller's key prefix
++    if (!fileRow.r2_key || !fileRow.r2_key.startsWith(`${user.id}/`)) {
++      return new Response(
++        JSON.stringify({ success: false, reason: "Security violation: key prefix does not match caller id" }),
++        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
++      );
++    }
++
+     const r2AccountId = Deno.env.get("R2_ACCOUNT_ID");
+

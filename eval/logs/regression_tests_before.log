@@ -1,0 +1,30 @@
+===============================================================================
+          ALPHADEX V2 LIVE SECURITY REGRESSION TEST SUITE                      
+          Execution Mode: CURRENT BASELINE CODE AUDIT                          
+===============================================================================
+
+--> [TEST 1] Testing unauthenticated caller (anon key without user session)...
+[FAIL - VULNERABILITY CONFIRMED] [TEST_1] Unauthenticated call to search-content/search-channels must return 401
+       Evidence: search-content returned HTTP 200 (14 results); search-channels returned HTTP 200 (10 results). Expected: 401 Unauthorized for callers without a valid user JWT.
+
+--> [TEST 2] Testing cross-user key prefix registration and deletion...
+[FAIL - VULNERABILITY CONFIRMED] [TEST_2] User A cannot delete User B's object via confirm-upload + delete-file
+       Evidence: confirm-upload/index.ts lines 51-71 inserts any client-supplied r2Key ('22222222-bbbb-2222-bbbb-222222222222/confidential_research_data.pdf') without checking key.startsWith(user.id). delete-file/index.ts lines 97-103 issues an S3 DELETE using fileRow.r2_key without checking prefix. User A can delete User B's files by registering B's key.
+
+--> [TEST 3] Testing privilege escalation prevention on profiles.role...
+[FAIL - VULNERABILITY CONFIRMED] [TEST_3] Normal user cannot elevate profiles.role to 'admin'
+       Evidence: profiles table policy 'Users can update their own profile' (0001_init.sql line 22) permits any column update where auth.uid() = id. No BEFORE UPDATE trigger or column revoke exists. Any user can set role='admin'.
+
+--> [TEST 4] Testing object existence and size verification at confirm-upload...
+[FAIL - VULNERABILITY CONFIRMED] [TEST_4] Client under-reporting size at confirm-upload is rejected via R2 HEAD verification
+       Evidence: confirm-upload/index.ts lines 61-71 trusts client body.fileSizeBytes without executing an R2 HEAD request. AwsClient is not imported in the function. A client can report 1 byte for a 500MB upload to bypass storage accounting.
+
+===============================================================================
+                              SUMMARY                                         
+===============================================================================
+Total Security Regression Tests: 4
+Passed                         : 0
+Failed (Vulnerabilities Found) : 4
+Current Code Security Posture  : VULNERABILITIES ACTIVE (BASELINE VERIFIED)
+===============================================================================
+

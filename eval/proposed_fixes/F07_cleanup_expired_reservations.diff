@@ -1,0 +1,91 @@
+diff --git a/supabase/migrations/0005_cleanup_jobs.sql b/supabase/migrations/0005_cleanup_jobs.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/0005_cleanup_jobs.sql
+@@ -0,0 +1,22 @@
++-- 0005_cleanup_jobs.sql
++-- Routine to purge expired unconfirmed reservations from the database
++
++create or replace function public.cleanup_expired_reservations()
++returns integer as $$
++declare
++  v_deleted_count integer;
++begin
++  delete from public.user_files
++  where status = 'pending'
++    and expires_at < now();
++
++  get diagnostics v_deleted_count = row_count;
++  return v_deleted_count;
++end;
++$$ language plpgsql security definer;
++
++-- Enable pg_cron if available on the Supabase instance
++do $$
++begin
++  if exists (select 1 from pg_extension where extname = 'pg_cron') then
++    perform cron.schedule('purge-expired-reservations', '*/5 * * * *', 'select public.cleanup_expired_reservations();');
++  end if;
++end $$;
+diff --git a/supabase/functions/cleanup-orphaned-objects/index.ts b/supabase/functions/cleanup-orphaned-objects/index.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/cleanup-orphaned-objects/index.ts
+@@ -0,0 +1,65 @@
++// supabase/functions/cleanup-orphaned-objects/index.ts
++declare const Deno: any;
++// @ts-ignore
++import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
++// @ts-ignore
++import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
++// @ts-ignore
++import { AwsClient } from "https://esm.sh/aws4fetch@1";
++
++serve(async (req: Request) => {
++  const serviceClient = createClient(
++    Deno.env.get("SUPABASE_URL")!,
++    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
++  );
++
++  // Find expired reservations
++  const { data: expiredFiles, error } = await serviceClient
++    .from("user_files")
++    .select("id, r2_key")
++    .eq("status", "pending")
++    .lt("expires_at", new Date().toISOString());
++
++  if (error || !expiredFiles || expiredFiles.length === 0) {
++    return new Response(JSON.stringify({ cleaned: 0 }), { headers: { "Content-Type": "application/json" } });
++  }
++
++  const r2AccountId = Deno.env.get("R2_ACCOUNT_ID");
++  const r2AccessKeyId = Deno.env.get("R2_ACCESS_KEY_ID");
++  const r2SecretAccessKey = Deno.env.get("R2_SECRET_ACCESS_KEY");
++  const r2BucketName = Deno.env.get("R2_BUCKET_NAME");
++
++  let aws: any = null;
++  if (r2AccountId && r2AccessKeyId && r2SecretAccessKey && r2BucketName) {
++    aws = new AwsClient({
++      accessKeyId: r2AccessKeyId,
++      secretAccessKey: r2SecretAccessKey,
++      service: "s3",
++      region: "auto",
++    });
++  }
++
++  const deletedIds: string[] = [];
++  for (const f of expiredFiles) {
++    if (aws && f.r2_key) {
++      const endpoint = `https://${r2AccountId}.r2.cloudflarestorage.com/${r2BucketName}/${f.r2_key}`;
++      await aws.fetch(endpoint, { method: "DELETE" }).catch(() => {});
++    }
++    deletedIds.push(f.id);
++  }
++
++  await serviceClient.from("user_files").delete().in("id", deletedIds);
++
++  return new Response(JSON.stringify({ cleaned: deletedIds.length }), {
++    headers: { "Content-Type": "application/json" },
++  });
++});
+
