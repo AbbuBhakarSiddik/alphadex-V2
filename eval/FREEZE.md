@@ -1,6 +1,7 @@
 # AlphaDex v2 — Phase 1B Security & Engineering Freeze Report
 
 - **Freeze Tag**: `paper-freeze-v1`
+- **Freeze Commit Hash**: `e3a1c8fd5cf43931b8ad8b7aa6b667d06296f2d4` (merged into `main`, tagged `paper-freeze-v1`)
 - **Execution Timestamp**: `2026-11-07T14:30:00+05:30`
 - **Baseline Git Commit**: `265cf791c2e632757523a1038dd6270364fd1252`
 - **Audit Reference Documents**: [`eval/RESULTS.md`](file:///eval/RESULTS.md) | [`eval/PHASE1B.md`](file:///eval/PHASE1B.md)
