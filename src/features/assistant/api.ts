@@ -1,4 +1,5 @@
 import { supabase } from "../../lib/supabase";
+import { invokeEdgeFunction } from "../../lib/functions";
 import type { TutorMessage, SendTutorMessageResponse } from "./types";
 
 /**
@@ -33,16 +34,14 @@ export async function fetchChatHistory(): Promise<TutorMessage[]> {
 export async function sendTutorMessage(
   message: string
 ): Promise<SendTutorMessageResponse> {
-  const { data, error } = await supabase.functions.invoke("ai-tutor-chat", {
-    body: { message },
-  });
-
-  if (error) {
+  try {
+    return await invokeEdgeFunction<SendTutorMessageResponse>("ai-tutor-chat", {
+      message,
+    });
+  } catch (err) {
     return {
       success: false,
-      reason: error.message || "Failed to contact AI Tutor",
+      reason: err instanceof Error ? err.message : "Failed to contact AI Tutor",
     };
   }
-
-  return data as SendTutorMessageResponse;
 }

@@ -51,3 +51,9 @@ build_full_documentation_docx.py
 
 # supabase cli temporary cache
 supabase/.temp/
+
+# local database backups (never commit)
+backups/
+supabase/backups/
+*.backup.sql
+*.dump

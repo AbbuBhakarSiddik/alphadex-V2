@@ -7,7 +7,7 @@ export function useTutorChat() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const lastSentTextRef = useRef<string | null>(null);
+  const lastFailedRef = useRef<{ text: string; tempId: string } | null>(null);
 
   const loadHistory = useCallback(async () => {
     setIsLoading(true);
@@ -29,11 +29,10 @@ export function useTutorChat() {
   }, [loadHistory]);
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, options?: { replaceTempId?: string }) => {
       const trimmed = text.trim();
-      if (!trimmed || isSending) return;
+      if (!trimmed || isSending) return false;
 
-      lastSentTextRef.current = trimmed;
       setError(null);
       setIsSending(true);
 
@@ -45,13 +44,19 @@ export function useTutorChat() {
         created_at: new Date().toISOString(),
       };
 
-      // Optimistically append user message immediately
-      setMessages((prev) => [...prev, optimisticMsg]);
+      // Avoid duplicating the user message when retrying a failed turn
+      setMessages((prev) => {
+        const base = options?.replaceTempId
+          ? prev.filter((m) => m.id !== options.replaceTempId)
+          : prev;
+        return [...base, optimisticMsg];
+      });
 
       try {
         const res = await sendTutorMessage(trimmed);
 
         if (res.success && res.reply) {
+          lastFailedRef.current = null;
           const assistantMsg: TutorMessage = {
             id: `assistant-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
             role: "assistant",
@@ -59,13 +64,18 @@ export function useTutorChat() {
             created_at: new Date().toISOString(),
           };
           setMessages((prev) => [...prev, assistantMsg]);
-        } else {
-          setError(res.reason || "Unable to get a response from AI Tutor");
+          return true;
         }
+
+        lastFailedRef.current = { text: trimmed, tempId };
+        setError(res.reason || "Unable to get a response from AI Tutor");
+        return false;
       } catch (err) {
+        lastFailedRef.current = { text: trimmed, tempId };
         setError(
           err instanceof Error ? err.message : "Network error contacting AI Tutor"
         );
+        return false;
       } finally {
         setIsSending(false);
       }
@@ -74,8 +84,9 @@ export function useTutorChat() {
   );
 
   const retry = useCallback(() => {
-    if (lastSentTextRef.current && !isSending) {
-      send(lastSentTextRef.current);
+    if (lastFailedRef.current && !isSending) {
+      const { text, tempId } = lastFailedRef.current;
+      send(text, { replaceTempId: tempId });
     }
   }, [send, isSending]);
 
@@ -88,6 +99,7 @@ export function useTutorChat() {
     isLoading,
     isSending,
     error,
+    canRetry: !!lastFailedRef.current,
     send,
     retry,
     clearError,

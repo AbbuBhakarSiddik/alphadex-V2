@@ -3,9 +3,15 @@ import { View, StyleSheet, Platform } from "react-native";
 import { Tabs } from "expo-router";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Home, Search, Sparkles, MessageCircle, User, Shield } from "lucide-react-native";
+import {
+  Home,
+  Search,
+  Sparkles,
+  MessageCircle,
+  User,
+  Shield,
+} from "lucide-react-native";
 import { useAuth } from "../../src/features/auth/hooks";
-
 import type { ColorValue } from "react-native";
 
 interface TabBarIconProps {
@@ -18,7 +24,7 @@ function TabBarIcon({ Icon, color, focused }: TabBarIconProps) {
   return (
     <View style={styles.iconContainer}>
       <Icon color={color} size={20} strokeWidth={focused ? 2.3 : 1.8} />
-      {focused && <View style={styles.activeIndicator} />}
+      {focused ? <View style={styles.activeIndicator} /> : null}
     </View>
   );
 }
@@ -28,7 +34,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
 
   const bottomInset = insets.bottom > 0 ? insets.bottom : 8;
-  const tabHeight = 54 + bottomInset;
+  const tabHeight = 56 + bottomInset;
 
   return (
     <Tabs
@@ -59,9 +65,9 @@ export default function TabsLayout() {
         },
         tabBarBackground: () => (
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
-            {Platform.OS === "ios" && (
+            {Platform.OS === "ios" ? (
               <BlurView intensity={60} tint="light" style={StyleSheet.absoluteFill} />
-            )}
+            ) : null}
             <View style={styles.tabBarTopBorder} />
           </View>
         ),
@@ -69,7 +75,7 @@ export default function TabsLayout() {
           fontSize: 10,
           fontWeight: "600",
           letterSpacing: 0.2,
-          marginTop: 2,
+          marginTop: 1,
         },
       }}
     >
@@ -85,7 +91,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="search"
         options={{
-          title: "Paths",
+          title: "Search",
           tabBarIcon: ({ color, focused }) => (
             <TabBarIcon Icon={Search} color={color} focused={focused} />
           ),
@@ -141,8 +147,8 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#0F172A",
-    marginTop: 3,
+    backgroundColor: "#4F46E5",
+    marginTop: 2,
   },
   tabBarTopBorder: {
     height: 1,

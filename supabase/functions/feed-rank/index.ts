@@ -1,9 +1,9 @@
 // supabase/functions/feed-rank/index.ts
-// Deploy with: supabase functions deploy feed-rank
-// Requires secrets (set via `supabase secrets set KEY=value`):
-//   YOUTUBE_API_KEY   - https://console.cloud.google.com (YouTube Data API v3, free quota)
-//   NEWSAPI_KEY       - https://newsapi.org (free dev tier)
-// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are injected automatically by Supabase.
+// Deploy with: npx supabase@latest functions deploy feed-rank --remote=bluhvwsfpomsnvwgliir
+// DB-only feed ranker: external YouTube / NewsAPI ingestion now runs in `ingest-content`
+// on a scheduled Supabase Cron job so user feed requests are fast and never burn API quota.
+// Rollback backup of the previous ingest-on-demand version is stored in:
+//   backups/phase1_rollback/feed-rank_index.ts (gitignored)
 
 declare const Deno: any;
 
@@ -15,7 +15,26 @@ import { corsHeaders } from "../_shared/cors.ts";
 
 const FEED_CACHE_TTL_MINUTES = 30;
 const MAX_ITEMS_RETURNED = 50;
+const MIN_CANDIDATE_FLOOR = 10;
 const RECENCY_HALF_LIFE_HOURS = 48;
+
+const TOPIC_KEYWORDS: Record<string, string[]> = {
+  ai: ["ai", "artificial intelligence", "machine learning", "ml", "llm"],
+  cs: ["computer science", "cs", "algorithms", "programming", "software"],
+  math: ["math", "mathematics", "calculus", "linear algebra", "geometry"],
+  tech: ["tech", "technology", "engineering", "software"],
+  physics: ["physics", "quantum", "mechanics"],
+  finance: ["finance", "investing", "economics", "wealth"],
+  business: ["business", "startup", "entrepreneurship", "strategy"],
+  biology: ["biology", "genetics", "neuroscience", "life"],
+  art: ["art", "design", "ux", "ui"],
+  literature: ["literature", "writing", "books"],
+  history: ["history", "historical"],
+  geography: ["geography", "earth", "climate"],
+  music: ["music", "audio", "theory"],
+  photography: ["photography", "visual arts", "camera"],
+  health: ["health", "wellness", "fitness", "medicine"],
+};
 
 type ContentRow = {
   id: string;
@@ -36,6 +55,20 @@ function matchesWordBoundary(text: string, keyword: string): boolean {
   const escaped = keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const regex = new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "iu");
   return regex.test(text);
+}
+
+function expandTopicsForMatch(topics: string[]): string[] {
+  const expanded = new Set<string>();
+  for (const raw of topics) {
+    const t = raw.trim().toLowerCase();
+    if (!t) continue;
+    expanded.add(t);
+    const extras = TOPIC_KEYWORDS[t];
+    if (extras) {
+      for (const kw of extras) expanded.add(kw);
+    }
+  }
+  return Array.from(expanded);
 }
 
 function scoreItem(
@@ -82,218 +115,12 @@ function scoreItem(
   return Math.round(score * 100) / 100;
 }
 
-function parseIsoDurationToSeconds(iso: string): number {
-  const match = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  if (!match) return 0;
-  const hours = parseInt(match[1] || "0", 10);
-  const minutes = parseInt(match[2] || "0", 10);
-  const seconds = parseInt(match[3] || "0", 10);
-  return hours * 3600 + minutes * 60 + seconds;
-}
-
-async function filterShorts(apiKey: string, rows: any[]): Promise<any[]> {
-  if (rows.length === 0) return [];
-  const videoIds = rows.map((r) => r.external_id).filter(Boolean);
-  if (videoIds.length === 0) return [];
-
-  const validIds = new Set<string>();
-  for (let i = 0; i < videoIds.length; i += 50) {
-    const batch = videoIds.slice(i, i + 50);
-    const videosUrl = `https://www.googleapis.com/youtube/v3/videos?key=${apiKey}&id=${batch.join(
-      ","
-    )}&part=contentDetails,snippet`;
-    const res = await fetch(videosUrl);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch video details: ${res.statusText}`);
-    }
-    const data = await res.json();
-    for (const item of data.items ?? []) {
-      const durationIso = item.contentDetails?.duration ?? "";
-      const seconds = parseIsoDurationToSeconds(durationIso);
-      if (seconds > 60) {
-        validIds.add(item.id);
-      }
-    }
-  }
-
-  return rows.filter((r) => validIds.has(r.external_id));
-}
-
-// In-memory cache for channel uploads playlist IDs: channelId -> uploadsPlaylistId
-const uploadsPlaylistCache = new Map<string, string>();
-
-async function getUploadsPlaylistId(channelId: string, apiKey: string): Promise<string> {
-  if (uploadsPlaylistCache.has(channelId)) {
-    return uploadsPlaylistCache.get(channelId)!;
-  }
-  // Standard YouTube rule: Channel ID UC... maps to Uploads Playlist UU...
-  if (channelId.startsWith("UC")) {
-    const playlistId = "UU" + channelId.slice(2);
-    uploadsPlaylistCache.set(channelId, playlistId);
-    return playlistId;
-  }
-
-  try {
-    const url = `https://www.googleapis.com/youtube/v3/channels?key=${apiKey}&id=${channelId}&part=contentDetails`;
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
-      const pId = data.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
-      if (pId) {
-        uploadsPlaylistCache.set(channelId, pId);
-        return pId;
-      }
-    }
-  } catch (_err) {}
-
-  return channelId;
-}
-
-async function ingestYouTube(
-  service: ReturnType<typeof createClient>,
-  channelIds: string[]
-) {
-  const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-  if (!apiKey || channelIds.length === 0) return;
-
-  for (const channelId of channelIds) {
-    try {
-      // Use playlistItems.list on the channel's uploads playlist (1 quota unit instead of 100 units for search.list)
-      const playlistId = await getUploadsPlaylistId(channelId, apiKey);
-      const url = `https://www.googleapis.com/youtube/v3/playlistItems?key=${apiKey}&playlistId=${playlistId}&part=snippet&maxResults=10`;
-      const res = await fetch(url);
-      if (!res.ok) continue;
-      const json = await res.json();
-
-      const rows = (json.items ?? [])
-        .map((v: any) => ({
-          source: "youtube",
-          external_id: v.snippet?.resourceId?.videoId,
-          title: v.snippet?.title,
-          description: v.snippet?.description ?? null,
-          thumbnail_url: v.snippet?.thumbnails?.medium?.url ?? null,
-          channel_id: channelId,
-          published_at: v.snippet?.publishedAt ?? null,
-          metadata: {},
-        }))
-        .filter((r: any) => r.external_id && r.title);
-
-      if (rows.length > 0) {
-        try {
-          const nonShortRows = await filterShorts(apiKey, rows);
-          if (nonShortRows.length > 0) {
-            await service
-              .from("content_items")
-              .upsert(nonShortRows, { onConflict: "source,external_id" });
-          }
-        } catch (_err) {
-          continue;
-        }
-      }
-    } catch (_err) {
-      continue;
-    }
-  }
-}
-
-async function ingestYouTubeByTopic(
-  service: ReturnType<typeof createClient>,
-  topics: string[]
-) {
-  const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-  if (!apiKey || topics.length === 0) return;
-
-  for (const topic of topics) {
-    try {
-      // Filter by videoCategoryId=27 (Education) to ensure a high-quality educational feed
-      const url = `https://www.googleapis.com/youtube/v3/search?key=${apiKey}&q=${encodeURIComponent(
-        topic
-      )}&part=snippet&order=relevance&maxResults=10&type=video&videoCategoryId=27`;
-      const res = await fetch(url);
-      if (!res.ok) continue;
-      const json = await res.json();
-
-      const rows = (json.items ?? [])
-        .map((v: any) => ({
-          source: "youtube",
-          external_id: v.id?.videoId,
-          title: v.snippet?.title,
-          description: v.snippet?.description ?? null,
-          thumbnail_url: v.snippet?.thumbnails?.medium?.url ?? null,
-          channel_id: v.snippet?.channelId ?? null,
-          published_at: v.snippet?.publishedAt ?? null,
-          metadata: { matchedTopic: topic },
-        }))
-        .filter((r: any) => r.external_id && r.title);
-
-      if (rows.length > 0) {
-        try {
-          const nonShortRows = await filterShorts(apiKey, rows);
-          if (nonShortRows.length > 0) {
-            await service
-              .from("content_items")
-              .upsert(nonShortRows, { onConflict: "source,external_id" });
-          }
-        } catch (_err) {
-          // If duration fetch fails, skip this batch to avoid letting unfiltered Shorts through
-          continue;
-        }
-      }
-    } catch (_err) {
-      continue;
-    }
-  }
-}
-
-async function ingestNews(
-  service: ReturnType<typeof createClient>,
-  topics: string[]
-) {
-  const apiKey = Deno.env.get("NEWSAPI_KEY");
-  if (!apiKey || topics.length === 0) return;
-
-  for (const topic of topics) {
-    try {
-      const url = `https://newsapi.org/v2/everything?q=${encodeURIComponent(
-        topic
-      )}&sortBy=publishedAt&pageSize=10&apiKey=${apiKey}`;
-      // NewsAPI requires a User-Agent header when fetched outside browsers (like in Deno)
-      const res = await fetch(url, {
-        headers: {
-          "User-Agent": "alphadex-v2/1.0",
-        },
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-
-      const rows = (json.articles ?? [])
-        .map((a: any) => ({
-          source: "news",
-          external_id: a.url,
-          title: a.title,
-          description: a.description ?? null,
-          thumbnail_url: a.urlToImage ?? null,
-          channel_id: a.source?.id ?? a.source?.name ?? null,
-          published_at: a.publishedAt ?? null,
-          metadata: {},
-        }))
-        .filter((r: any) => r.external_id && r.title);
-
-      if (rows.length > 0) {
-        await service
-          .from("content_items")
-          .upsert(rows, { onConflict: "source,external_id" });
-      }
-    } catch (_err) {
-      continue;
-    }
-  }
-}
-
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  let cachedFallback: { payload: any; generated_at: string } | null = null;
 
   try {
     const authHeader = req.headers.get("Authorization");
@@ -303,17 +130,39 @@ serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const { forceRefresh } = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => ({}));
+    const forceRefresh = Boolean(body?.forceRefresh);
+    const rawOffset = Number(body?.offset);
+    const rawLimit = Number(body?.limit);
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    const limit =
+      Number.isFinite(rawLimit) && rawLimit > 0
+        ? Math.min(Math.floor(rawLimit), MAX_ITEMS_RETURNED)
+        : MAX_ITEMS_RETURNED;
 
-    // User-scoped client — respects RLS, used to read only what this user owns.
+    const slicePayload = (base: any, isStale = false) => {
+      const allItems = Array.isArray(base?.items) ? base.items : [];
+      const pageItems = allItems.slice(offset, offset + limit);
+      const nextOffset = offset + pageItems.length;
+      const hasMore = nextOffset < allItems.length;
+      return {
+        items: pageItems,
+        generated_at: base?.generated_at ?? new Date().toISOString(),
+        total: allItems.length,
+        offset,
+        limit,
+        hasMore,
+        nextOffset: hasMore ? nextOffset : null,
+        ...(isStale ? { stale: true } : {}),
+      };
+    };
+
     const userClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: authHeader } } }
     );
 
-    // Service-role client — bypasses RLS, used ONLY for writes to shared
-    // tables (content_items) and feed_cache, which users can't write to directly.
     const serviceClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
@@ -329,27 +178,28 @@ serve(async (req: Request) => {
       });
     }
 
-    // 1. Check cache freshness
-    if (!forceRefresh) {
-      const { data: cached } = await userClient
-        .from("feed_cache")
-        .select("payload, generated_at")
-        .eq("user_id", user.id)
-        .maybeSingle();
+    // 1. Read existing cache once (serves fresh hits AND fallback on error)
+    const { data: cached } = await userClient
+      .from("feed_cache")
+      .select("payload, generated_at")
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-      if (cached) {
+    if (cached?.payload) {
+      cachedFallback = cached;
+      if (!forceRefresh) {
         const ageMinutes =
           (Date.now() - new Date(cached.generated_at).getTime()) / 60000;
         if (ageMinutes < FEED_CACHE_TTL_MINUTES) {
-          return new Response(JSON.stringify(cached.payload), {
+          return new Response(JSON.stringify(slicePayload(cached.payload)), {
             headers: { ...corsHeaders, "Content-Type": "application/json" },
           });
         }
       }
     }
 
-    // 2. Load this user's follows/interests/history (RLS-scoped reads)
-    const [{ data: follows }, { data: interests }, { data: pastLikes }] =
+    // 2. Load this user's follows, interests, and engagement actions (RLS-scoped)
+    const [{ data: follows, error: fErr }, { data: interests, error: iErr }, { data: userActions, error: aErr }] =
       await Promise.all([
         userClient
           .from("followed_channels")
@@ -358,28 +208,26 @@ serve(async (req: Request) => {
         userClient.from("interests").select("topic").eq("user_id", user.id),
         userClient
           .from("user_actions")
-          .select("content_id")
-          .eq("user_id", user.id)
-          .eq("action", "like"),
+          .select("content_id, action")
+          .eq("user_id", user.id),
       ]);
 
+    if (fErr || iErr || aErr) {
+      throw fErr || iErr || aErr;
+    }
+
     const channelIds = (follows ?? []).map((f: any) => f.channel_id as string);
-    const topics = (interests ?? []).map((i: any) => i.topic.toLowerCase() as string);
+    const topics = (interests ?? []).map((i: any) =>
+      String(i.topic ?? "").trim().toLowerCase()
+    ).filter(Boolean);
+    const filterTerms = expandTopicsForMatch(topics);
 
-    // 3. Ingest fresh content (service role — writes to the shared catalog)
-    await Promise.all([
-      ingestYouTube(serviceClient, channelIds),
-      ingestYouTubeByTopic(serviceClient, topics),
-      ingestNews(serviceClient, topics),
-    ]);
+    // 3. Pull candidate pool strictly from DB (`content_items` — NO external API calls)
+    const candidateMap = new Map<string, any>();
 
-    // 4. Pull candidate pool scoped strictly to user's followed channels and interest topics
-    let candidates: any[] = [];
-
-    if (channelIds.length > 0 || topics.length > 0) {
+    if (channelIds.length > 0 || filterTerms.length > 0) {
       const candidateQueries: Promise<any>[] = [];
 
-      // Query content from user's followed channels
       if (channelIds.length > 0) {
         candidateQueries.push(
           serviceClient
@@ -391,70 +239,129 @@ serve(async (req: Request) => {
         );
       }
 
-      // Query content matching user's interest topics (title or description)
-      if (topics.length > 0) {
-        const orFilter = topics
-          .flatMap((topic) => {
-            const cleanTopic = topic.replace(/,/g, " ").trim();
-            return [
-              `title.ilike.%${cleanTopic}%`,
-              `description.ilike.%${cleanTopic}%`,
-            ];
+      if (filterTerms.length > 0) {
+        // Use existing GIN index on content_items.search_vector (~0.8ms vs ~104ms Seq Scan ILIKE)
+        const tsQueryParts = filterTerms
+          .slice(0, 30)
+          .map((term) => {
+            const words = term
+              .toLowerCase()
+              .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+              .trim()
+              .split(/\s+/)
+              .filter(Boolean);
+            return words.length > 0 ? `(${words.join(" & ")})` : "";
           })
-          .join(",");
+          .filter(Boolean);
 
-        candidateQueries.push(
-          serviceClient
-            .from("content_items")
-            .select("*")
-            .or(orFilter)
-            .order("published_at", { ascending: false })
-            .limit(300)
-        );
+        if (tsQueryParts.length > 0) {
+          const tsQuery = tsQueryParts.join(" | ");
+          candidateQueries.push(
+            serviceClient
+              .from("content_items")
+              .select("*")
+              .textSearch("search_vector", tsQuery, { config: "english" })
+              .order("published_at", { ascending: false })
+              .limit(300)
+          );
+        }
       }
 
       const queryResults = await Promise.all(candidateQueries);
-      const candidateMap = new Map<string, any>();
       for (const res of queryResults) {
+        if (res.error) throw res.error;
         if (res.data) {
           for (const item of res.data) {
             candidateMap.set(item.id, item);
           }
         }
       }
-      candidates = Array.from(candidateMap.values());
+
+      // Fallback to ILIKE only if GIN search returned too few matches (e.g. symbol terms like "C++")
+      if (filterTerms.length > 0 && candidateMap.size < MIN_CANDIDATE_FLOOR) {
+        const orFilter = filterTerms
+          .slice(0, 20)
+          .flatMap((term) => {
+            const clean = term.replace(/[%_,]/g, " ").trim();
+            if (!clean) return [];
+            return [`title.ilike.%${clean}%`, `description.ilike.%${clean}%`];
+          })
+          .join(",");
+        if (orFilter) {
+          const fallbackRes = await serviceClient
+            .from("content_items")
+            .select("*")
+            .or(orFilter)
+            .order("published_at", { ascending: false })
+            .limit(100);
+          if (!fallbackRes.error && fallbackRes.data) {
+            for (const item of fallbackRes.data) {
+              candidateMap.set(item.id, item);
+            }
+          }
+        }
+      }
     }
 
-    const { data: userActions } = await userClient
-      .from("user_actions")
-      .select("content_id, action")
-      .eq("user_id", user.id);
+    // 4. Cold-start / brand-new topic fallback: ensure new users or new topics still see content
+    if (candidateMap.size < MIN_CANDIDATE_FLOOR) {
+      const { data: recentRows, error: recentErr } = await serviceClient
+        .from("content_items")
+        .select("*")
+        .order("published_at", { ascending: false })
+        .limit(MAX_ITEMS_RETURNED);
+      if (recentErr) throw recentErr;
+      for (const item of recentRows ?? []) {
+        candidateMap.set(item.id, item);
+      }
+    }
+
+    const candidates = Array.from(candidateMap.values());
 
     const likedIds = new Set<string>(
-      (userActions ?? []).filter((a: any) => a.action === "like").map((a: any) => a.content_id as string)
+      (userActions ?? [])
+        .filter((a: any) => a.action === "like")
+        .map((a: any) => a.content_id as string)
     );
     const savedIds = new Set<string>(
-      (userActions ?? []).filter((a: any) => a.action === "save").map((a: any) => a.content_id as string)
+      (userActions ?? [])
+        .filter((a: any) => a.action === "save")
+        .map((a: any) => a.content_id as string)
     );
 
-    // Channels the user has liked content from before, even if not followed
-    const likedContentIds = (pastLikes ?? []).map((l: any) => l.content_id as string);
-    const likedChannelIds = new Set<string>(
-      (candidates ?? [])
-        .filter((c: any) => likedContentIds.includes(c.id) && c.channel_id)
-        .map((c: any) => c.channel_id as string)
-    );
+    const likedChannelIds = new Set<string>();
+    if (likedIds.size > 0) {
+      for (const c of candidates) {
+        if (likedIds.has(c.id) && c.channel_id) {
+          likedChannelIds.add(c.channel_id as string);
+        }
+      }
+      // Also look up liked items outside the current candidate window
+      const missingLiked = Array.from(likedIds).filter((id) => !candidateMap.has(id));
+      if (missingLiked.length > 0) {
+        const { data: likedMeta } = await serviceClient
+          .from("content_items")
+          .select("channel_id")
+          .in("id", missingLiked.slice(0, 100));
+        for (const row of likedMeta ?? []) {
+          if (row.channel_id) likedChannelIds.add(row.channel_id as string);
+        }
+      }
+    }
 
     const scoringContext = {
       followedChannelIds: new Set<string>(channelIds),
       channelPriority: new Map<string, number>(
-        (follows ?? []).map((f: any) => [f.channel_id as string, (f.priority ?? 1) as number] as [string, number])
+        (follows ?? []).map(
+          (f: any) =>
+            [f.channel_id as string, (f.priority ?? 1) as number] as [string, number]
+        )
       ),
       interestTopics: topics,
       likedChannelIds,
     };
 
-    const ranked = (candidates ?? [])
+    const ranked = candidates
       .map((item: any) => ({
         ...item,
         score: scoreItem(item as ContentRow, scoringContext),
@@ -472,15 +379,39 @@ serve(async (req: Request) => {
 
     const payload = { items: ranked, generated_at: new Date().toISOString() };
 
-    // 5. Cache it (service role — users have no insert policy on feed_cache)
+    // 5. Write full ranked list to per-user cache (service role), return requested slice
     await serviceClient
       .from("feed_cache")
       .upsert({ user_id: user.id, payload, generated_at: payload.generated_at });
 
-    return new Response(JSON.stringify(payload), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    const pageItems = ranked.slice(offset, offset + limit);
+    const nextOffset = offset + pageItems.length;
+    const hasMore = nextOffset < ranked.length;
+
+    return new Response(
+      JSON.stringify({
+        items: pageItems,
+        generated_at: payload.generated_at,
+        total: ranked.length,
+        offset,
+        limit,
+        hasMore,
+        nextOffset: hasMore ? nextOffset : null,
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
   } catch (err) {
+    // 6. Stale-cache fallback: never fail the feed if an older cached payload exists
+    if (cachedFallback?.payload) {
+      return new Response(
+        JSON.stringify({
+          ...cachedFallback.payload,
+          stale: true,
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     return new Response(
       JSON.stringify({ error: err instanceof Error ? err.message : "Unknown error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }

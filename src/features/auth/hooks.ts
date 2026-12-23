@@ -1,7 +1,16 @@
 import { useEffect } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuthStore } from "./store";
-import { fetchProfile, signIn, signOut, signUp, signInWithGoogle } from "./api";
+import { useFeedStore } from "../feed/store";
+import {
+  fetchProfile,
+  resetPassword,
+  signIn,
+  signInWithGoogle,
+  signOut,
+  signUp,
+  updateProfile,
+} from "./api";
 import type { AuthCredentials } from "./types";
 
 /**
@@ -13,33 +22,62 @@ export function useAuthListener() {
   const setSession = useAuthStore((s) => s.setSession);
   const setProfile = useAuthStore((s) => s.setProfile);
   const setLoading = useAuthStore((s) => s.setLoading);
+  const setOnboardingRequired = useAuthStore((s) => s.setOnboardingRequired);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      if (session?.user) {
-        fetchProfile(session.user.id)
-          .then(setProfile)
-          .finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
-      //console.log("MY TOKEN:", session?.access_token);
-    });
+    let isMounted = true;
 
-    const { data: subscription } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!isMounted) return;
         setSession(session);
         if (session?.user) {
-          fetchProfile(session.user.id).then(setProfile).catch(() => { });
+          fetchProfile(session.user.id)
+            .then((p) => {
+              if (isMounted) setProfile(p);
+            })
+            .catch(() => {
+              if (isMounted) setProfile(null);
+            })
+            .finally(() => {
+              if (isMounted) setLoading(false);
+            });
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (isMounted) setLoading(false);
+      });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (!isMounted) return;
+        setSession(session);
+        if (session?.user) {
+          fetchProfile(session.user.id)
+            .then((p) => {
+              if (isMounted) setProfile(p);
+            })
+            .catch(() => {
+              // Keep existing profile on transient errors
+            });
         } else {
           setProfile(null);
+          setOnboardingRequired(false);
+          if (event === "SIGNED_OUT") {
+            useFeedStore.getState().reset();
+          }
         }
       }
     );
 
-    return () => subscription.subscription.unsubscribe();
-  }, [setSession, setProfile, setLoading]);
+    return () => {
+      isMounted = false;
+      subscription.subscription.unsubscribe();
+    };
+  }, [setSession, setProfile, setLoading, setOnboardingRequired]);
 }
 
 /**
@@ -50,6 +88,9 @@ export function useAuth() {
   const session = useAuthStore((s) => s.session);
   const profile = useAuthStore((s) => s.profile);
   const isLoading = useAuthStore((s) => s.isLoading);
+  const onboardingRequired = useAuthStore((s) => s.onboardingRequired);
+  const setOnboardingRequired = useAuthStore((s) => s.setOnboardingRequired);
+  const setProfile = useAuthStore((s) => s.setProfile);
 
   return {
     session,
@@ -57,9 +98,22 @@ export function useAuth() {
     isLoading,
     isAuthenticated: !!session,
     isAdmin: profile?.role === "admin",
+    onboardingRequired,
+    setOnboardingRequired,
     signIn: (creds: AuthCredentials) => signIn(creds),
     signUp: (creds: AuthCredentials) => signUp(creds),
     signInWithGoogle: () => signInWithGoogle(),
-    signOut: () => signOut(),
+    resetPassword: (email: string) => resetPassword(email),
+    updateProfile: async (updates: { full_name?: string }) => {
+      if (!session?.user?.id) throw new Error("Not authenticated");
+      const updated = await updateProfile(session.user.id, updates);
+      setProfile(updated);
+      return updated;
+    },
+    signOut: async () => {
+      await signOut();
+      useFeedStore.getState().reset();
+      useAuthStore.getState().reset();
+    },
   };
 }

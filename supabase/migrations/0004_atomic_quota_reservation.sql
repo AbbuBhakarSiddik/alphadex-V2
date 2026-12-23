@@ -1,5 +1,6 @@
 -- 0004_atomic_quota_reservation.sql
--- Transactional quota reservation with per-user advisory lock to eliminate TOCTOU race conditions
+-- Transactional quota reservation with per-user advisory lock to eliminate TOCTOU race conditions.
+-- Requires public.user_files.status and public.user_files.expires_at (ensured by 0002).
 
 create or replace function public.reserve_upload_quota(
   p_user_id uuid,
@@ -16,6 +17,11 @@ as $$
 declare
   v_current_usage bigint;
 begin
+  -- 0. Caller authorization: prevent reserving quota on behalf of another user
+  if auth.uid() is distinct from p_user_id and coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Unauthorized: cannot reserve upload quota for another user.';
+  end if;
+
   -- 1. Acquire transaction-level advisory lock on hashed user UUID to serialize concurrent uploads
   perform pg_advisory_xact_lock(hashtext(p_user_id::text));
 

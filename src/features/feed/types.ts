@@ -19,6 +19,12 @@ export type ScoredContentItem = ContentItem & {
 export type FeedCachePayload = {
   items: ScoredContentItem[];
   generated_at: string;
+  total?: number;
+  offset?: number;
+  limit?: number;
+  hasMore?: boolean;
+  nextOffset?: number | null;
+  stale?: boolean;
 };
 
 export type UserActionType = "like" | "save";

@@ -1,25 +1,38 @@
 import { supabase } from "../../lib/supabase";
+import { invokeEdgeFunction } from "../../lib/functions";
 import type { FeedCachePayload, UserActionType } from "./types";
 
+export const FEED_PAGE_SIZE = 20;
+
 /**
- * Invokes the `feed-rank` Edge Function, which (server-side):
- *  1. checks feed_cache freshness for this user
- *  2. if stale, ingests new content from YouTube/News for their
- *     followed channels + interests, upserts into content_items
- *  3. scores + ranks everything, writes the result to feed_cache
- *  4. returns the payload
- *
- * This is what "on-demand ingestion" means in practice — the client
- * triggers it, but all the API keys and DB writes happen server-side.
+ * Invokes the DB-only `feed-rank` Edge Function with optional pagination over
+ * the user's cached ranked list (`offset`, `limit`).
  */
 export async function fetchFeed(options?: {
   forceRefresh?: boolean;
+  offset?: number;
+  limit?: number;
 }): Promise<FeedCachePayload> {
-  const { data, error } = await supabase.functions.invoke("feed-rank", {
-    body: { forceRefresh: options?.forceRefresh ?? false },
+  const offset = Math.max(0, options?.offset ?? 0);
+  const limit = Math.max(1, Math.min(options?.limit ?? FEED_PAGE_SIZE, 50));
+
+  const data = await invokeEdgeFunction<FeedCachePayload>("feed-rank", {
+    forceRefresh: options?.forceRefresh ?? false,
+    offset,
+    limit,
   });
-  if (error) throw error;
-  return data as FeedCachePayload;
+
+  const items = Array.isArray(data?.items) ? data.items : [];
+  return {
+    items,
+    generated_at: data?.generated_at ?? new Date().toISOString(),
+    total: typeof data?.total === "number" ? data.total : items.length,
+    offset: typeof data?.offset === "number" ? data.offset : offset,
+    limit: typeof data?.limit === "number" ? data.limit : limit,
+    hasMore: Boolean(data?.hasMore),
+    nextOffset: typeof data?.nextOffset === "number" ? data.nextOffset : null,
+    stale: Boolean(data?.stale),
+  };
 }
 
 export async function setUserAction(

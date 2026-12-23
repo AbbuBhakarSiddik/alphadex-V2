@@ -1,18 +1,27 @@
 import { useCallback, useEffect } from "react";
 import { useFeedStore } from "./store";
-import { fetchFeed, setUserAction } from "./api";
+import { fetchFeed, setUserAction, FEED_PAGE_SIZE } from "./api";
 
 export function useFeed() {
   const {
     items,
+    hiddenIds,
+    hasLoaded,
     isLoading,
+    isLoadingMore,
     isRefreshing,
+    hasMore,
+    nextOffset,
+    total,
     error,
     needsRefresh,
     setNeedsRefresh,
-    setItems,
+    setPage,
+    appendPage,
     toggleAction,
+    hideItem,
     setLoading,
+    setLoadingMore,
     setRefreshing,
     setError,
   } = useFeedStore();
@@ -23,30 +32,61 @@ export function useFeed() {
       setBusy(true);
       setError(null);
       try {
-        const payload = await fetchFeed(opts);
-        setItems(payload.items);
+        const payload = await fetchFeed({
+          forceRefresh: opts?.forceRefresh ?? false,
+          offset: 0,
+          limit: FEED_PAGE_SIZE,
+        });
+        setPage(payload.items, {
+          hasMore: payload.hasMore,
+          nextOffset: payload.nextOffset,
+          total: payload.total,
+        });
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load feed");
       } finally {
         setBusy(false);
       }
     },
-    [setItems, setLoading, setRefreshing, setError]
+    [setPage, setLoading, setRefreshing, setError]
   );
 
+  const loadMore = useCallback(async () => {
+    if (!hasMore || isLoadingMore || isLoading || isRefreshing || nextOffset === null) {
+      return;
+    }
+    setLoadingMore(true);
+    try {
+      const payload = await fetchFeed({
+        forceRefresh: false,
+        offset: nextOffset,
+        limit: FEED_PAGE_SIZE,
+      });
+      appendPage(payload.items, {
+        hasMore: payload.hasMore,
+        nextOffset: payload.nextOffset,
+        total: payload.total,
+      });
+    } catch {
+      // Keep already-loaded items intact on pagination fetch failure
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [hasMore, isLoadingMore, isLoading, isRefreshing, nextOffset, setLoadingMore, appendPage]);
+
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!hasLoaded && !isLoading) {
+      load();
+    }
+  }, [hasLoaded, isLoading, load]);
 
   const like = useCallback(
     async (contentId: string, currentlyLiked: boolean) => {
-      // Optimistic update — flip the UI instantly, revert on failure
       toggleAction(contentId, "liked", !currentlyLiked);
       try {
         await setUserAction(contentId, "like", !currentlyLiked);
       } catch {
-        toggleAction(contentId, "liked", currentlyLiked); // revert
+        toggleAction(contentId, "liked", currentlyLiked);
       }
     },
     [toggleAction]
@@ -58,21 +98,32 @@ export function useFeed() {
       try {
         await setUserAction(contentId, "save", !currentlySaved);
       } catch {
-        toggleAction(contentId, "saved", currentlySaved); // revert
+        toggleAction(contentId, "saved", currentlySaved);
       }
     },
     [toggleAction]
   );
 
+  const visibleItems = hiddenIds.length
+    ? items.filter((item) => !hiddenIds.includes(item.id))
+    : items;
+
   return {
-    items,
+    items: visibleItems,
+    allItems: items,
+    total,
+    hasMore,
     isLoading,
+    isLoadingMore,
     isRefreshing,
     error,
     needsRefresh,
     setNeedsRefresh,
     refresh: () => load({ forceRefresh: true }),
+    reload: () => load({ forceRefresh: false }),
+    loadMore,
     like,
     save,
+    hideItem,
   };
 }

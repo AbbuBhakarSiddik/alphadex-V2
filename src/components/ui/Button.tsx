@@ -15,6 +15,7 @@ type Props = {
   disabled?: boolean;
   icon?: React.ReactNode;
   size?: "default" | "sm" | "lg";
+  fullWidth?: boolean;
 };
 
 export function Button({
@@ -25,6 +26,7 @@ export function Button({
   disabled,
   icon,
   size = "default",
+  fullWidth = true,
 }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -50,9 +52,7 @@ export function Button({
   const isSecondary = variant === "secondary";
   const isDestructive = variant === "destructive";
   const isOutline = variant === "outline";
-  const isGhost = variant === "ghost";
 
-  // Size configurations
   const sizeStyles = {
     sm: "py-2.5 px-4 rounded-xl",
     default: "py-3.5 px-6 rounded-2xl",
@@ -65,27 +65,26 @@ export function Button({
     lg: "text-base",
   }[size];
 
-  // Container styling based on Soft Modern Bento Grid theme
-  let containerStyles = "w-full flex-row items-center justify-center ";
+  let containerStyles = `${fullWidth ? "w-full" : ""} flex-row items-center justify-center `;
   let textStyles = `font-semibold text-center tracking-tight ${textSizes} `;
 
   if (isPrimary) {
     containerStyles +=
-      "bg-[#0F172A] active:bg-[#1E293B] border border-black/10";
+      "bg-[#0F172A] active:bg-[#1E293B] border border-[#0F172A]";
     textStyles += "text-white font-bold";
   } else if (isSecondary) {
     containerStyles +=
-      "bg-white border border-black/[0.06] active:bg-[#F8F9FA]";
+      "bg-white border border-slate-200/80 active:bg-slate-50";
     textStyles += "text-[#0F172A]";
   } else if (isDestructive) {
     containerStyles +=
       "bg-rose-50 border border-rose-200/80 active:bg-rose-100";
-    textStyles += "text-rose-600";
+    textStyles += "text-rose-600 font-bold";
   } else if (isOutline) {
     containerStyles +=
-      "bg-transparent border border-slate-200 active:bg-slate-100/60";
+      "bg-transparent border border-slate-300 active:bg-slate-100/60";
     textStyles += "text-[#0F172A]";
-  } else if (isGhost) {
+  } else {
     containerStyles += "bg-transparent active:bg-slate-100/60";
     textStyles += "text-[#64748B]";
   }
@@ -93,12 +92,16 @@ export function Button({
   const spinnerColor = isPrimary ? "#FFFFFF" : isDestructive ? "#E11D48" : "#0F172A";
 
   return (
-    <Animated.View style={{ transform: [{ scale }], width: "100%" }}>
+    <Animated.View
+      style={{ transform: [{ scale }], width: fullWidth ? "100%" : undefined }}
+    >
       <Pressable
         onPress={onPress}
         disabled={disabled || isLoading}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!(disabled || isLoading), busy: !!isLoading }}
         className={`${containerStyles} ${sizeStyles} ${
           disabled || isLoading ? "opacity-50" : ""
         }`}
@@ -107,7 +110,7 @@ export function Button({
           <ActivityIndicator color={spinnerColor} size="small" />
         ) : (
           <View className="flex-row items-center justify-center gap-2">
-            {icon && <View>{icon}</View>}
+            {icon ? <View>{icon}</View> : null}
             <Text className={textStyles}>{label}</Text>
           </View>
         )}

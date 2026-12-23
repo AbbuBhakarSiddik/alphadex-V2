@@ -1,8 +1,8 @@
 import { supabase } from "../../lib/supabase";
+import { invokeEdgeFunction } from "../../lib/functions";
+import type { FollowedChannel, ChannelSearchResult } from "./types";
 
-// ---------------------------------------------------------------------------
-// Interest (topic) helpers
-// ---------------------------------------------------------------------------
+export type { FollowedChannel, ChannelSearchResult };
 
 /**
  * Fetches the topics/interests associated with the currently authenticated user.
@@ -24,7 +24,8 @@ export async function getUserInterests(): Promise<string[]> {
 }
 
 /**
- * Replaces the user's current interests with a new list of topics.
+ * Safely updates the user's interests by inserting/upserting new topics BEFORE
+ * deleting removed ones, so a transient error never wipes existing interests.
  */
 export async function setUserInterests(topics: string[]): Promise<void> {
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -33,36 +34,40 @@ export async function setUserInterests(topics: string[]): Promise<void> {
   const userId = userData.user?.id;
   if (!userId) throw new Error("Not authenticated");
 
-  // Since interests is a simple user_id -> topic mapping, we delete existing and insert new
-  const { error: deleteError } = await supabase
+  const uniqueTopics = Array.from(
+    new Set(topics.map((t) => t.trim()).filter(Boolean))
+  );
+
+  const { data: existingRows, error: fetchError } = await supabase
     .from("interests")
-    .delete()
+    .select("topic")
     .eq("user_id", userId);
 
-  if (deleteError) throw deleteError;
+  if (fetchError) throw fetchError;
 
-  if (topics.length === 0) return;
+  const existingTopics = (existingRows ?? []).map((r) => r.topic as string);
+  const existingSet = new Set(existingTopics);
+  const targetSet = new Set(uniqueTopics);
 
-  const { error: insertError } = await supabase
-    .from("interests")
-    .insert(
-      topics.map((topic) => ({
-        user_id: userId,
-        topic,
-      }))
+  const toAdd = uniqueTopics.filter((t) => !existingSet.has(t));
+  const toRemove = existingTopics.filter((t) => !targetSet.has(t));
+
+  if (toAdd.length > 0) {
+    const { error: insertError } = await supabase.from("interests").upsert(
+      toAdd.map((topic) => ({ user_id: userId, topic })),
+      { onConflict: "user_id,topic" }
     );
+    if (insertError) throw insertError;
+  }
 
-  if (insertError) throw insertError;
-}
-
-// ---------------------------------------------------------------------------
-// Channel follow helpers
-// ---------------------------------------------------------------------------
-
-export interface FollowedChannel {
-  channel_id: string;
-  name: string;
-  priority: number;
+  if (toRemove.length > 0) {
+    const { error: deleteError } = await supabase
+      .from("interests")
+      .delete()
+      .eq("user_id", userId)
+      .in("topic", toRemove);
+    if (deleteError) throw deleteError;
+  }
 }
 
 /**
@@ -84,7 +89,7 @@ export async function getFollowedChannels(): Promise<FollowedChannel[]> {
   return (data ?? []).map((row: any) => ({
     channel_id: row.channel_id,
     name: row.channel_name ?? row.name ?? "",
-    priority: row.priority,
+    priority: row.priority ?? 1,
   }));
 }
 
@@ -129,25 +134,15 @@ export async function unfollowChannel(channelId: string): Promise<void> {
   if (error) throw error;
 }
 
-// ---------------------------------------------------------------------------
-// Channel search / resolve
-// ---------------------------------------------------------------------------
-
-export interface ChannelSearchResult {
-  channelId: string;
-  name: string;
-  thumbnailUrl: string | null;
-}
-
 /**
  * Searches YouTube channels by fuzzy query string via the search-channels Edge Function.
  */
 export async function searchChannels(
   query: string
 ): Promise<ChannelSearchResult[]> {
-  const { data, error } = await supabase.functions.invoke("search-channels", {
-    body: { query },
-  });
-  if (error) throw error;
-  return (data?.results ?? []) as ChannelSearchResult[];
+  const data = await invokeEdgeFunction<{ results?: ChannelSearchResult[] }>(
+    "search-channels",
+    { query: query.trim() }
+  );
+  return Array.isArray(data?.results) ? data.results : [];
 }

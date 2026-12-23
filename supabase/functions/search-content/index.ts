@@ -19,7 +19,7 @@ function extractTag(xml: string, tag: string): string | null {
 
 async function searchArxiv(query: string): Promise<UnifiedResult[]> {
     try {
-        const url = `http://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(
+        const url = `https://export.arxiv.org/api/query?search_query=all:${encodeURIComponent(
             query
         )}&start=0&max_results=8&sortBy=relevance`;
         const res = await fetch(url);
@@ -52,15 +52,32 @@ async function searchContentItems(
     client: ReturnType<typeof createClient>,
     query: string
 ): Promise<UnifiedResult[]> {
+    const trimmed = query.trim();
     const { data, error } = await client
         .from("content_items")
         .select("id, source, external_id, title, description, thumbnail_url, published_at")
-        .textSearch("search_vector", query, { type: "plain", config: "english" })
+        .textSearch("search_vector", trimmed, { type: "plain", config: "english" })
         .limit(20);
 
-    if (error || !data) return [];
+    let rows = !error && Array.isArray(data) ? data : [];
 
-    return data.map((row: any) => ({
+    // Fallback to ilike when search_vector column is missing or yields no exact stem matches
+    if (error || rows.length === 0) {
+        const cleanTerm = trimmed.replace(/[%_,]/g, " ").trim();
+        if (cleanTerm) {
+            const fallback = await client
+                .from("content_items")
+                .select("id, source, external_id, title, description, thumbnail_url, published_at")
+                .or(`title.ilike.%${cleanTerm}%,description.ilike.%${cleanTerm}%`)
+                .order("published_at", { ascending: false })
+                .limit(20);
+            if (!fallback.error && Array.isArray(fallback.data)) {
+                rows = fallback.data;
+            }
+        }
+    }
+
+    return rows.map((row: any) => ({
         id: row.id,
         type: row.source as "youtube" | "news",
         title: row.title,

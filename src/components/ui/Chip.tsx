@@ -1,14 +1,15 @@
 import React, { useRef } from "react";
-import { Pressable, Text, Animated } from "react-native";
+import { Pressable, Text, Animated, View } from "react-native";
 
 type Props = {
   label: string;
   isActive?: boolean;
   onPress?: () => void;
   icon?: React.ComponentType<any>;
+  compact?: boolean;
 };
 
-export function Chip({ label, isActive, onPress, icon: Icon }: Props) {
+export function Chip({ label, isActive, onPress, icon: Icon, compact }: Props) {
   const scale = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -29,30 +30,38 @@ export function Chip({ label, isActive, onPress, icon: Icon }: Props) {
     }).start();
   };
 
-  const activeBg = "bg-[#0F172A] border-[#0F172A]";
-  const inactiveBg = "bg-white border-black/[0.06]";
-  const activeText = "text-white font-semibold text-xs";
-  const inactiveText = "text-[#334155] font-medium text-xs";
-
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
       <Pressable
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
-        className={`flex-row items-center justify-center px-4 py-2.5 rounded-2xl border ${
-          isActive ? activeBg : inactiveBg
+        accessibilityRole="button"
+        accessibilityState={{ selected: !!isActive }}
+        className={`flex-row items-center justify-center border ${
+          compact ? "px-3 py-1.5 rounded-full" : "px-3.5 py-2 rounded-2xl"
+        } ${
+          isActive
+            ? "bg-[#0F172A] border-[#0F172A]"
+            : "bg-white border-slate-200/80 active:bg-slate-50"
         }`}
       >
-        {Icon && (
-          <Icon
-            size={15}
-            color={isActive ? "#FFFFFF" : "#64748B"}
-            strokeWidth={1.8}
-            style={{ marginRight: 6 }}
-          />
-        )}
-        <Text className={isActive ? activeText : inactiveText}>{label}</Text>
+        {Icon ? (
+          <View className="mr-1.5">
+            <Icon
+              size={compact ? 13 : 15}
+              color={isActive ? "#FFFFFF" : "#64748B"}
+              strokeWidth={1.9}
+            />
+          </View>
+        ) : null}
+        <Text
+          className={`text-xs ${
+            isActive ? "text-white font-semibold" : "text-[#334155] font-medium"
+          }`}
+        >
+          {label}
+        </Text>
       </Pressable>
     </Animated.View>
   );

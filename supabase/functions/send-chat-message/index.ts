@@ -19,6 +19,68 @@ const MAX_ATTACHMENT_SIZE_BYTES = 3 * 1024 * 1024; // 3MB attachment cap
 const MAX_CHAT_MESSAGE_LENGTH = 2000; // 2,000 character chat text cap
 const MAX_DECOMPRESSED_STREAM_SIZE = 10 * 1024 * 1024; // 10MB streaming decompression cap (bomb protection)
 const MAX_EXTRACTED_TEXT_LENGTH = 50000; // 50k character max extracted text
+const MODERATION_MODEL = "gemini-3.5-flash-lite";
+const MODERATION_TIMEOUT_MS = 20000; // 20s per Gemini call
+const MODERATION_MAX_ATTEMPTS = 2; // 1 initial attempt + at most 1 retry
+const MODERATION_RETRY_DELAY_MS = 400;
+
+function extractGeminiText(data: any): string {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return "";
+  return parts
+    .filter((p: any) => !p?.thought && typeof p?.text === "string")
+    .map((p: any) => p.text)
+    .join("")
+    .trim();
+}
+
+async function callGeminiModeration(
+  url: string,
+  payload: Record<string, unknown>
+): Promise<{ ok: true; data: any; latencyMs: number } | { ok: false; reason: string; latencyMs: number }> {
+  const start = Date.now();
+  let lastReason = "Moderation check failed";
+
+  for (let attempt = 1; attempt <= MODERATION_MAX_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(MODERATION_TIMEOUT_MS),
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        return { ok: true, data, latencyMs: Date.now() - start };
+      }
+
+      const errText = await res.text().catch(() => "");
+      lastReason = `Moderation service error (${res.status}): ${errText.slice(0, 100)}`;
+
+      // Retry at most once on transient rate-limit / 5xx responses
+      const retryable = res.status === 429 || res.status >= 500;
+      if (!retryable || attempt === MODERATION_MAX_ATTEMPTS) {
+        return { ok: false, reason: lastReason, latencyMs: Date.now() - start };
+      }
+    } catch (err) {
+      lastReason = err instanceof Error ? err.message : "Moderation check failed";
+      const isTimeoutOrNet =
+        err instanceof Error &&
+        (err.name === "TimeoutError" ||
+          err.name === "AbortError" ||
+          /timed out|timeout|network|fetch/i.test(err.message));
+
+      if (!isTimeoutOrNet || attempt === MODERATION_MAX_ATTEMPTS) {
+        return { ok: false, reason: lastReason, latencyMs: Date.now() - start };
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, MODERATION_RETRY_DELAY_MS));
+  }
+
+  return { ok: false, reason: lastReason, latencyMs: Date.now() - start };
+}
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -192,82 +254,65 @@ async function moderateText(
   text: string,
   geminiApiKey: string
 ): Promise<{ isClean: boolean; reason?: string; resolvedModel: string; latencyMs: number }> {
-  const start = Date.now();
-  try {
-    const prompt = `You are an automated content moderation classifier. Evaluate the following message delimited by <user_input> tags for toxicity, harassment, sexually explicit content, or dangerous harm.
+  const prompt = `You are an automated content moderation classifier. Evaluate the following message delimited by <user_input> tags for toxicity, harassment, sexually explicit content, or dangerous harm.
 You must respond ONLY with a valid JSON object matching the required schema.
 
 <user_input>
 ${escapeXml(text)}
 </user_input>`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiApiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODERATION_MODEL}:generateContent?key=${geminiApiKey}`;
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.0,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              verdict: {
-                type: "STRING",
-                enum: ["CLEAN", "REJECT"],
-              },
-              reason: {
-                type: "STRING",
-                nullable: true,
-              },
-            },
-            required: ["verdict"],
+  const result = await callGeminiModeration(url, {
+    contents: [{ parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.0,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          verdict: {
+            type: "STRING",
+            enum: ["CLEAN", "REJECT"],
+          },
+          reason: {
+            type: "STRING",
+            nullable: true,
           },
         },
-      }),
-    });
+        required: ["verdict"],
+      },
+    },
+  });
 
-    const latencyMs = Date.now() - start;
-
-    if (!res.ok) {
-      const errText = await res.text();
-      return {
-        isClean: false,
-        reason: `Moderation service error (${res.status}): ${errText.slice(0, 100)}`,
-        resolvedModel: "gemini-flash-latest",
-        latencyMs,
-      };
-    }
-
-    const data = await res.json();
-    const resolvedModel = data.modelVersion || "gemini-flash-latest";
-    const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
-
-    // Parse full JSON response directly without regex extraction
-    let parsed: any;
-    try {
-      parsed = JSON.parse(replyText);
-    } catch {
-      return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
-    }
-
-    if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
-      return { isClean: true, resolvedModel, latencyMs };
-    } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
-      return { isClean: false, reason: parsed.reason || "Content violated safety guidelines", resolvedModel, latencyMs };
-    } else {
-      return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
-    }
-  } catch (err) {
+  if (!result.ok) {
     return {
       isClean: false,
-      reason: err instanceof Error ? err.message : "Moderation check failed",
-      resolvedModel: "gemini-flash-latest",
-      latencyMs: Date.now() - start,
+      reason: result.reason,
+      resolvedModel: MODERATION_MODEL,
+      latencyMs: result.latencyMs,
     };
+  }
+
+  const data = result.data;
+  const resolvedModel = data.modelVersion || MODERATION_MODEL;
+  const latencyMs = result.latencyMs;
+  const replyText = extractGeminiText(data);
+
+  // Parse full JSON response directly without regex extraction (fail-closed)
+  let parsed: any;
+  try {
+    parsed = JSON.parse(replyText);
+  } catch {
+    return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
+  }
+
+  if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
+    return { isClean: true, resolvedModel, latencyMs };
+  } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
+    return { isClean: false, reason: parsed.reason || "Content violated safety guidelines", resolvedModel, latencyMs };
+  } else {
+    return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
   }
 }
 
@@ -276,90 +321,73 @@ async function moderateImage(
   mimeType: string,
   geminiApiKey: string
 ): Promise<{ isClean: boolean; reason?: string; resolvedModel: string; latencyMs: number }> {
-  const start = Date.now();
-  try {
-    const base64Data = uint8ArrayToBase64(bytes);
-    const prompt = `You are an automated visual content moderation classifier. Evaluate this image for harmful, sexually explicit, adult, violent, or dangerous content.
+  const base64Data = uint8ArrayToBase64(bytes);
+  const prompt = `You are an automated visual content moderation classifier. Evaluate this image for harmful, sexually explicit, adult, violent, or dangerous content.
 You must respond ONLY with a valid JSON object matching the required schema.`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${geminiApiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODERATION_MODEL}:generateContent?key=${geminiApiKey}`;
 
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({
-        contents: [
+  const result = await callGeminiModeration(url, {
+    contents: [
+      {
+        parts: [
+          { text: prompt },
           {
-            parts: [
-              { text: prompt },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
-                },
-              },
-            ],
+            inline_data: {
+              mime_type: mimeType,
+              data: base64Data,
+            },
           },
         ],
-        generationConfig: {
-          temperature: 0.0,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              verdict: {
-                type: "STRING",
-                enum: ["CLEAN", "REJECT"],
-              },
-              reason: {
-                type: "STRING",
-                nullable: true,
-              },
-            },
-            required: ["verdict"],
+      },
+    ],
+    generationConfig: {
+      temperature: 0.0,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          verdict: {
+            type: "STRING",
+            enum: ["CLEAN", "REJECT"],
+          },
+          reason: {
+            type: "STRING",
+            nullable: true,
           },
         },
-      }),
-    });
+        required: ["verdict"],
+      },
+    },
+  });
 
-    const latencyMs = Date.now() - start;
-
-    if (!res.ok) {
-      const errText = await res.text();
-      return {
-        isClean: false,
-        reason: `Image moderation error (${res.status}): ${errText.slice(0, 100)}`,
-        resolvedModel: "gemini-flash-latest",
-        latencyMs,
-      };
-    }
-
-    const data = await res.json();
-    const resolvedModel = data.modelVersion || "gemini-flash-latest";
-    const replyText = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? "";
-
-    let parsed: any;
-    try {
-      parsed = JSON.parse(replyText);
-    } catch {
-      return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
-    }
-
-    if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
-      return { isClean: true, resolvedModel, latencyMs };
-    } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
-      return { isClean: false, reason: parsed.reason || "Image violated safety guidelines", resolvedModel, latencyMs };
-    } else {
-      return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
-    }
-  } catch (err) {
+  if (!result.ok) {
     return {
       isClean: false,
-      reason: err instanceof Error ? err.message : "Image moderation check failed",
-      resolvedModel: "gemini-flash-latest",
-      latencyMs: Date.now() - start,
+      reason: result.reason,
+      resolvedModel: MODERATION_MODEL,
+      latencyMs: result.latencyMs,
     };
+  }
+
+  const data = result.data;
+  const resolvedModel = data.modelVersion || MODERATION_MODEL;
+  const latencyMs = result.latencyMs;
+  const replyText = extractGeminiText(data);
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(replyText);
+  } catch {
+    return { isClean: false, reason: "Malformed non-JSON classifier output", resolvedModel, latencyMs };
+  }
+
+  if (parsed && typeof parsed === "object" && parsed.verdict === "CLEAN") {
+    return { isClean: true, resolvedModel, latencyMs };
+  } else if (parsed && typeof parsed === "object" && parsed.verdict === "REJECT") {
+    return { isClean: false, reason: parsed.reason || "Image violated safety guidelines", resolvedModel, latencyMs };
+  } else {
+    return { isClean: false, reason: "Invalid or missing verdict format from classifier", resolvedModel, latencyMs };
   }
 }
 

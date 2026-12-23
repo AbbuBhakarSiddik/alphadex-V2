@@ -1,10 +1,53 @@
 import { supabase } from "../../lib/supabase";
+import { invokeEdgeFunction } from "../../lib/functions";
 import type {
   UserFile,
   GetUploadUrlResponse,
   ConfirmUploadResponse,
   DeleteFileResponse,
 } from "./types";
+
+export const MAX_PER_FILE_BYTES = 100 * 1024 * 1024; // 100 MB per file
+export const TOTAL_QUOTA_BYTES = 5 * 1024 * 1024 * 1024; // 5 GB per user
+
+export const ALLOWED_STORAGE_MIME_TYPES = [
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "text/plain",
+  "application/json",
+  "application/zip",
+] as const;
+
+export function normalizeStorageMimeType(fileName: string, mimeType?: string | null): string {
+  const lowerMime = (mimeType || "").toLowerCase().trim();
+  if ((ALLOWED_STORAGE_MIME_TYPES as readonly string[]).includes(lowerMime)) {
+    return lowerMime;
+  }
+
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  switch (ext) {
+    case "pdf":
+      return "application/pdf";
+    case "png":
+      return "image/png";
+    case "jpg":
+    case "jpeg":
+      return "image/jpeg";
+    case "webp":
+      return "image/webp";
+    case "txt":
+    case "md":
+      return "text/plain";
+    case "json":
+      return "application/json";
+    case "zip":
+      return "application/zip";
+    default:
+      return lowerMime || "application/octet-stream";
+  }
+}
 
 /**
  * Fetches the caller's stored files from the user_files table.
@@ -44,28 +87,27 @@ export async function getUploadUrl(
   fileSizeBytes: number,
   fileType: string
 ): Promise<GetUploadUrlResponse> {
-  const { data, error } = await supabase.functions.invoke("get-upload-url", {
-    body: { fileName, fileSizeBytes, fileType },
-  });
-
-  if (error) {
+  try {
+    return await invokeEdgeFunction<GetUploadUrlResponse>("get-upload-url", {
+      fileName,
+      fileSizeBytes,
+      fileType,
+    });
+  } catch (err) {
     return {
       success: false,
-      reason: error.message || "Failed to generate upload URL",
+      reason: err instanceof Error ? err.message : "Failed to generate upload URL",
     };
   }
-
-  return data as GetUploadUrlResponse;
 }
 
 /**
  * Performs a raw HTTP PUT request to Cloudflare R2 using the presigned URL.
- * R2 presigned URLs don't need Supabase auth headers.
  */
 export async function uploadToR2(
   uploadUrl: string,
   fileUri: string,
-  fileType?: string
+  fileType: string
 ): Promise<void> {
   const fileResponse = await fetch(fileUri);
   if (!fileResponse.ok) {
@@ -73,27 +115,24 @@ export async function uploadToR2(
   }
   const blob = await fileResponse.blob();
 
-  const headers: Record<string, string> = {};
-  if (fileType) {
-    headers["Content-Type"] = fileType;
-  }
-
   const putResponse = await fetch(uploadUrl, {
     method: "PUT",
     body: blob,
-    headers,
+    headers: {
+      "Content-Type": fileType,
+    },
   });
 
   if (!putResponse.ok) {
     const errorText = await putResponse.text().catch(() => "");
     throw new Error(
-      `Cloudflare R2 upload rejected with status ${putResponse.status}: ${errorText.slice(0, 100)}`
+      `Storage upload rejected (${putResponse.status}): ${errorText.slice(0, 100)}`
     );
   }
 }
 
 /**
- * Calls confirm-upload Edge Function to insert the file record into user_files.
+ * Calls confirm-upload Edge Function to verify & confirm the file record in user_files.
  */
 export async function confirmUpload(
   r2Key: string,
@@ -101,20 +140,18 @@ export async function confirmUpload(
   fileSizeBytes: number,
   fileType: string
 ): Promise<UserFile> {
-  const { data, error } = await supabase.functions.invoke("confirm-upload", {
-    body: { r2Key, fileName, fileSizeBytes, fileType },
+  const data = await invokeEdgeFunction<ConfirmUploadResponse>("confirm-upload", {
+    r2Key,
+    fileName,
+    fileSizeBytes,
+    fileType,
   });
 
-  if (error) {
-    throw new Error(error.message || "Failed to confirm file upload");
+  if (!data?.success && data?.reason) {
+    throw new Error(data.reason);
   }
 
-  const res = data as ConfirmUploadResponse;
-  if (!res.success && res.reason) {
-    throw new Error(res.reason);
-  }
-
-  const file = res.file ?? (data as any);
+  const file = data?.file;
   if (!file || !file.id) {
     throw new Error("Invalid response from server when confirming upload");
   }
@@ -134,16 +171,14 @@ export async function confirmUpload(
  * Calls delete-file Edge Function to delete the file from R2 and the database.
  */
 export async function deleteFile(fileId: string): Promise<DeleteFileResponse> {
-  const { data, error } = await supabase.functions.invoke("delete-file", {
-    body: { fileId },
-  });
-
-  if (error) {
+  try {
+    return await invokeEdgeFunction<DeleteFileResponse>("delete-file", {
+      fileId,
+    });
+  } catch (err) {
     return {
       success: false,
-      reason: error.message || "Failed to delete file",
+      reason: err instanceof Error ? err.message : "Failed to delete file",
     };
   }
-
-  return data as DeleteFileResponse;
 }

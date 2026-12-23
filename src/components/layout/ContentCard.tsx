@@ -1,197 +1,284 @@
 import React from "react";
-import { View, Text, Image, Share, Alert, Platform } from "react-native";
-import { Bookmark, Share2, MoreVertical, Sparkles } from "lucide-react-native";
-import Animated, { FadeInDown } from "react-native-reanimated";
+import { View, Text, Image, Share, Alert, Pressable } from "react-native";
+import {
+  Bookmark,
+  Share2,
+  MoreVertical,
+  Sparkles,
+  ExternalLink,
+  CirclePlay,
+  Newspaper,
+} from "lucide-react-native";
 import type { ScoredContentItem } from "../../features/feed/types";
 import { SourceBadge } from "./SourceBadge";
 import { LikeHeartButton } from "../animations/LikeHeartButton";
 import { AnimatedPressable } from "../animations/AnimatedPressable";
+import { getContentItemUrl, openSafeUrl } from "../../lib/url";
+import { shadows } from "../../theme/shadows";
 
 type Props = {
   item: ScoredContentItem;
   onLike: () => void;
   onSave: () => void;
+  onAskTutor?: (item: ScoredContentItem) => void;
+  onDismiss?: (itemId: string) => void;
   index?: number;
 };
 
 function formatRelativeTime(dateString?: string | null): string {
   if (!dateString) return "Recent";
-  try {
-    const diffMs = Date.now() - new Date(dateString).getTime();
-    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-    if (diffHours < 1) return "Just now";
-    if (diffHours < 24) return `${diffHours}h ago`;
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays < 7) return `${diffDays}d ago`;
-    const diffWeeks = Math.floor(diffDays / 7);
-    if (diffWeeks < 4) return `${diffWeeks}w ago`;
-    return `${Math.floor(diffDays / 30)}mo ago`;
-  } catch {
-    return "Recent";
-  }
+  const timestamp = new Date(dateString).getTime();
+  if (Number.isNaN(timestamp)) return "Recent";
+
+  const diffMs = Math.max(0, Date.now() - timestamp);
+  const diffMinutes = Math.floor(diffMs / (1000 * 60));
+  if (diffMinutes < 1) return "Just now";
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  const diffWeeks = Math.floor(diffDays / 7);
+  if (diffWeeks < 4) return `${diffWeeks}w ago`;
+  return `${Math.floor(diffDays / 30)}mo ago`;
 }
 
-export function ContentCard({ item, onLike, onSave, index = 0 }: Props) {
-  const isFeatured = item.score > 0.82;
+export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Props) {
+  // Scoring formula produces values roughly 0–96+; highlight strong matches cleanly.
+  const isFeatured = item.score >= 58;
+  const itemUrl = getContentItemUrl(item.source, item.external_id);
 
-  const channelName = String(
-    item.metadata?.channel_title ??
-    item.metadata?.author ??
-    (item.source === "youtube" ? "Engineering Deep Dive" : "Tech Dispatch")
-  );
+  const rawChannel =
+    typeof item.metadata?.channel_title === "string" && item.metadata.channel_title.trim()
+      ? item.metadata.channel_title.trim()
+      : typeof item.metadata?.source_name === "string" && item.metadata.source_name.trim()
+      ? item.metadata.source_name.trim()
+      : typeof item.metadata?.author === "string" && item.metadata.author.trim()
+      ? item.metadata.author.trim()
+      : null;
 
-  const durationBadge = String(
-    item.metadata?.duration ??
-    item.metadata?.read_time ??
-    (item.source === "youtube" ? "14:25" : "6 min")
-  );
+  const channelName = rawChannel ?? (item.source === "youtube" ? "YouTube" : "Article");
+
+  const durationBadge =
+    typeof item.metadata?.duration === "string" && item.metadata.duration.trim()
+      ? item.metadata.duration.trim()
+      : typeof item.metadata?.read_time === "string" && item.metadata.read_time.trim()
+      ? item.metadata.read_time.trim()
+      : null;
 
   const initialLetter = channelName.charAt(0).toUpperCase() || "A";
+
+  const handleOpen = () => {
+    openSafeUrl(itemUrl);
+  };
 
   const handleShare = async () => {
     try {
       await Share.share({
         title: item.title,
-        message: `${item.title} - Shared from Alphadex`,
+        message: itemUrl ? `${item.title}\n${itemUrl}` : item.title,
       });
     } catch {
-      // Ignored
+      // User dismissed share sheet
     }
   };
 
   const handleOptions = () => {
-    Alert.alert(channelName, item.title, [
-      { text: "Not interested in this", style: "destructive" },
-      { text: "Don't recommend this channel" },
-      { text: "Cancel", style: "cancel" },
-    ]);
+    const actions: {
+      text: string;
+      style?: "default" | "cancel" | "destructive";
+      onPress?: () => void;
+    }[] = [
+      { text: item.source === "youtube" ? "Watch Video" : "Read Article", onPress: handleOpen },
+      { text: item.saved ? "Remove from Saved" : "Save for Later", onPress: onSave },
+    ];
+
+    if (onAskTutor) {
+      actions.push({ text: "Ask AI Tutor about this", onPress: () => onAskTutor(item) });
+    }
+
+    actions.push({ text: "Share", onPress: handleShare });
+
+    if (onDismiss) {
+      actions.push({
+        text: "Hide from Feed",
+        style: "destructive",
+        onPress: () => onDismiss(item.id),
+      });
+    }
+
+    actions.push({ text: "Cancel", style: "cancel" });
+
+    Alert.alert(channelName, item.title, actions);
   };
 
-  const CardBody = (
+  return (
     <View
-      className="bg-white rounded-3xl overflow-hidden border border-black/[0.04] mb-4"
-      style={Platform.select({
-        ios: {
-          shadowColor: "#0F172A",
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.04,
-          shadowRadius: 10,
-        },
-        android: {
-          elevation: 2,
-        },
-      })}
+      className="bg-white rounded-3xl overflow-hidden border border-slate-200/60 mb-4"
+      style={shadows.sm}
     >
-      {/* 16:9 Fluid Responsive Thumbnail */}
-      <View className="relative w-full aspect-video bg-slate-100 overflow-hidden">
-        {item.thumbnail_url ? (
-          <Image
-            source={{ uri: item.thumbnail_url }}
-            className="w-full h-full"
-            resizeMode="cover"
-          />
-        ) : (
-          <View className="w-full h-full items-center justify-center bg-slate-100">
-            <Sparkles size={32} color="#94A3B8" />
-          </View>
-        )}
+      {/* Tappable Content Body */}
+      <Pressable
+        onPress={handleOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${item.title}`}
+        className="active:opacity-95"
+      >
+        {/* 16:9 Responsive Thumbnail */}
+        <View className="relative w-full aspect-video bg-slate-100 overflow-hidden">
+          {item.thumbnail_url ? (
+            <Image
+              source={{ uri: item.thumbnail_url }}
+              className="w-full h-full"
+              resizeMode="cover"
+            />
+          ) : (
+            <View className="w-full h-full items-center justify-center bg-slate-100">
+              {item.source === "youtube" ? (
+                <CirclePlay size={34} color="#94A3B8" strokeWidth={1.5} />
+              ) : (
+                <Newspaper size={34} color="#94A3B8" strokeWidth={1.5} />
+              )}
+            </View>
+          )}
 
-        {/* Featured Tag: Top-Left */}
-        {isFeatured && (
-          <View className="absolute top-3 left-3 bg-amber-50/95 border border-amber-200/80 px-2.5 py-1 rounded-full flex-row items-center gap-1 shadow-xs">
-            <Sparkles size={10} color="#D97706" />
-            <Text className="text-[10px] font-extrabold text-amber-800 tracking-wider uppercase">
-              TOP PICK
-            </Text>
-          </View>
-        )}
-
-        {/* Duration Badge: Bottom-Right Overlay */}
-        <View className="absolute bottom-2.5 right-2.5 bg-black/80 px-2.5 py-0.5 rounded-full border border-white/20">
-          <Text className="text-[10px] font-bold text-white tracking-wide">
-            {durationBadge}
-          </Text>
-        </View>
-      </View>
-
-      {/* Info Block (Avatar + Title & Metadata) */}
-      <View className="p-4">
-        <View className="flex-row items-start gap-3">
-          {/* Creator / Channel Avatar with soft pastel background */}
-          <View className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100/60 items-center justify-center mt-0.5 shadow-xs">
-            <Text className="text-indigo-600 text-xs font-bold">{initialLetter}</Text>
-          </View>
-
-          {/* Title & Metadata */}
-          <View className="flex-1">
-            <Text
-              className="text-[#0F172A] text-base font-bold leading-5 tracking-tight"
-              numberOfLines={2}
-            >
-              {item.title}
-            </Text>
-
-            <View className="flex-row items-center gap-1.5 mt-1.5 flex-wrap">
-              <SourceBadge source={item.source} />
-              <Text className="text-[#64748B] text-xs font-medium" numberOfLines={1}>
-                {channelName}
-              </Text>
-              <Text className="text-[#CBD5E1] text-xs">•</Text>
-              <Text className="text-[#94A3B8] text-xs">
-                {formatRelativeTime(item.published_at)}
+          {/* Top-Pick Tag */}
+          {isFeatured ? (
+            <View className="absolute top-3 left-3 bg-amber-50/95 border border-amber-200/80 px-2.5 py-1 rounded-full flex-row items-center gap-1">
+              <Sparkles size={10} color="#D97706" />
+              <Text className="text-[10px] font-extrabold text-amber-800 tracking-wider uppercase">
+                Top Pick
               </Text>
             </View>
-          </View>
+          ) : null}
 
-          {/* Overflow Menu */}
-          <AnimatedPressable
-            onPress={handleOptions}
-            className="p-1.5 rounded-full active:bg-slate-100"
-            hitSlop={10}
-          >
-            <MoreVertical size={16} color="#64748B" />
-          </AnimatedPressable>
+          {/* Real Duration Badge (only shown when metadata includes it) */}
+          {durationBadge ? (
+            <View className="absolute bottom-2.5 right-2.5 bg-slate-900/85 px-2.5 py-0.5 rounded-full">
+              <Text className="text-[10px] font-bold text-white tracking-wide">
+                {durationBadge}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {/* Interactive Action Bar */}
-        <View className="flex-row items-center justify-between mt-3.5 pt-3 border-t border-slate-100">
-          <View className="flex-row items-center gap-2">
-            {/* Animated Like Heart */}
-            <LikeHeartButton
-              isLiked={item.liked}
-              onPress={onLike}
-            />
-
-            {/* Bookmark / Save */}
-            <AnimatedPressable
-              onPress={onSave}
-              className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border ${
-                item.saved
-                  ? "bg-amber-50 border-amber-200"
-                  : "bg-slate-50 border-slate-100 active:bg-slate-100"
-              }`}
-            >
-              <Bookmark
-                size={14}
-                color={item.saved ? "#D97706" : "#64748B"}
-                fill={item.saved ? "#D97706" : "none"}
-                strokeWidth={1.8}
-              />
-              <Text
-                className={`text-xs font-semibold ${
-                  item.saved ? "text-amber-800" : "text-[#64748B]"
-                }`}
-              >
-                {item.saved ? "Saved" : "Save"}
+        {/* Info Block */}
+        <View className="px-4 pt-3.5 pb-1">
+          <View className="flex-row items-start gap-3">
+            <View className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mt-0.5">
+              <Text className="text-indigo-700 text-xs font-extrabold">
+                {initialLetter}
               </Text>
+            </View>
+
+            <View className="flex-1">
+              <Text
+                className="text-[#0F172A] text-[15px] font-bold leading-5 tracking-tight"
+                numberOfLines={2}
+              >
+                {item.title}
+              </Text>
+
+              <View className="flex-row items-center gap-1.5 mt-1.5 flex-wrap">
+                <SourceBadge source={item.source} />
+                {rawChannel ? (
+                  <>
+                    <Text
+                      className="text-[#64748B] text-xs font-medium max-w-[140px]"
+                      numberOfLines={1}
+                    >
+                      {rawChannel}
+                    </Text>
+                    <Text className="text-slate-300 text-xs">•</Text>
+                  </>
+                ) : null}
+                <Text className="text-[#94A3B8] text-xs">
+                  {formatRelativeTime(item.published_at)}
+                </Text>
+              </View>
+            </View>
+
+            <AnimatedPressable
+              onPress={handleOptions}
+              accessibilityRole="button"
+              accessibilityLabel="More options"
+              className="p-1.5 rounded-full active:bg-slate-100"
+              hitSlop={10}
+            >
+              <MoreVertical size={16} color="#64748B" />
             </AnimatedPressable>
           </View>
 
-          {/* Share Button */}
+          {item.description ? (
+            <Text
+              className="text-xs text-[#64748B] leading-4 mt-2.5"
+              numberOfLines={2}
+            >
+              {item.description}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+
+      {/* Interactive Action Bar */}
+      <View className="flex-row items-center justify-between px-4 py-3 mt-2 border-t border-slate-100">
+        <View className="flex-row items-center gap-2">
+          <LikeHeartButton isLiked={item.liked} onPress={onLike} size={16} />
+
+          <AnimatedPressable
+            onPress={onSave}
+            accessibilityRole="button"
+            accessibilityLabel={item.saved ? "Remove bookmark" : "Save item"}
+            className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+              item.saved
+                ? "bg-amber-50 border-amber-200"
+                : "bg-slate-50 border-slate-200/70 active:bg-slate-100"
+            }`}
+          >
+            <Bookmark
+              size={14}
+              color={item.saved ? "#D97706" : "#64748B"}
+              fill={item.saved ? "#D97706" : "none"}
+              strokeWidth={1.8}
+            />
+            <Text
+              className={`text-xs font-semibold ${
+                item.saved ? "text-amber-800" : "text-[#64748B]"
+              }`}
+            >
+              {item.saved ? "Saved" : "Save"}
+            </Text>
+          </AnimatedPressable>
+
+          {onAskTutor ? (
+            <AnimatedPressable
+              onPress={() => onAskTutor(item)}
+              accessibilityRole="button"
+              accessibilityLabel="Ask AI tutor about this item"
+              className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 active:bg-indigo-100"
+            >
+              <Sparkles size={13} color="#4F46E5" strokeWidth={2} />
+              <Text className="text-xs font-semibold text-indigo-700">Explain</Text>
+            </AnimatedPressable>
+          ) : null}
+        </View>
+
+        <View className="flex-row items-center gap-1.5">
+          <AnimatedPressable
+            onPress={handleOpen}
+            accessibilityRole="button"
+            accessibilityLabel="Open link"
+            className="w-8 h-8 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
+            hitSlop={6}
+          >
+            <ExternalLink size={14} color="#64748B" strokeWidth={1.8} />
+          </AnimatedPressable>
           <AnimatedPressable
             onPress={handleShare}
-            className="w-8 h-8 rounded-full items-center justify-center bg-slate-50 border border-slate-100 active:bg-slate-100"
-            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Share"
+            className="w-8 h-8 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
+            hitSlop={6}
           >
             <Share2 size={14} color="#64748B" strokeWidth={1.8} />
           </AnimatedPressable>
@@ -199,14 +286,4 @@ export function ContentCard({ item, onLike, onSave, index = 0 }: Props) {
       </View>
     </View>
   );
-
-  if (index < 6) {
-    return (
-      <Animated.View entering={FadeInDown.delay(index * 60).duration(280)}>
-        {CardBody}
-      </Animated.View>
-    );
-  }
-
-  return CardBody;
 }

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -12,10 +12,9 @@ import {
   Keyboard,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import * as WebBrowser from "expo-web-browser";
 import {
   SendHorizontal,
   Image as ImageIcon,
@@ -24,16 +23,36 @@ import {
   ExternalLink,
   RefreshCw,
   Users,
+  AlertCircle,
+  X,
 } from "lucide-react-native";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { BentoCard } from "../../src/components/ui/BentoCard";
+import { Button } from "../../src/components/ui/Button";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
 import { useAuth } from "../../src/features/auth/hooks";
 import { useChat } from "../../src/features/chat/hooks";
-import { getSignedAttachmentUrl } from "../../src/features/chat/api";
+import {
+  fetchGlobalRoomId,
+  getSignedAttachmentUrl,
+  MAX_CHAT_ATTACHMENT_BYTES,
+} from "../../src/features/chat/api";
 import type { ChatMessage } from "../../src/features/chat/types";
+import { openSafeUrl } from "../../src/lib/url";
 
-const GLOBAL_ROOM_ID = "00000000-0000-0000-0000-000000000001";
+function getSafeExtension(fileName?: string | null, mimeType?: string | null, fallback = "jpg"): string {
+  if (fileName && fileName.includes(".")) {
+    const ext = fileName.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (ext && ext.length <= 5) return ext;
+  }
+  if (mimeType) {
+    if (mimeType.includes("png")) return "png";
+    if (mimeType.includes("webp")) return "webp";
+    if (mimeType.includes("jpeg") || mimeType.includes("jpg")) return "jpg";
+    if (mimeType.includes("pdf")) return "pdf";
+  }
+  return fallback;
+}
 
 function AttachmentView({
   attachmentUrl,
@@ -46,50 +65,43 @@ function AttachmentView({
 }) {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(false);
+  const [loadFailed, setLoadFailed] = useState<boolean>(false);
 
-  useEffect(() => {
-    let isMounted = true;
-    if (attachmentType === "image" && attachmentUrl) {
-      setIsLoadingUrl(true);
-      getSignedAttachmentUrl(attachmentUrl)
-        .then((url) => {
-          if (isMounted) setSignedUrl(url);
-        })
-        .catch(() => {
-          // fallback
-        })
-        .finally(() => {
-          if (isMounted) setIsLoadingUrl(false);
-        });
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [attachmentUrl, attachmentType]);
-
-  const handleOpenAttachment = async () => {
+  const loadSignedUrl = useCallback(async () => {
+    setIsLoadingUrl(true);
+    setLoadFailed(false);
     try {
-      let targetUrl = signedUrl;
-      if (!targetUrl) {
-        setIsLoadingUrl(true);
-        targetUrl = await getSignedAttachmentUrl(attachmentUrl);
-        setSignedUrl(targetUrl);
-      }
-      if (targetUrl) {
-        await WebBrowser.openBrowserAsync(targetUrl);
-      }
-    } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to open attachment");
+      const url = await getSignedAttachmentUrl(attachmentUrl);
+      setSignedUrl(url);
+      return url;
+    } catch {
+      setLoadFailed(true);
+      return null;
     } finally {
       setIsLoadingUrl(false);
+    }
+  }, [attachmentUrl]);
+
+  useEffect(() => {
+    if (attachmentType === "image" && attachmentUrl) {
+      loadSignedUrl();
+    }
+  }, [attachmentUrl, attachmentType, loadSignedUrl]);
+
+  const handleOpenAttachment = async () => {
+    const targetUrl = signedUrl ?? (await loadSignedUrl());
+    if (targetUrl) {
+      await openSafeUrl(targetUrl);
+    } else {
+      Alert.alert("Unavailable", "Couldn't load this attachment. Tap to retry.");
     }
   };
 
   if (attachmentType === "image") {
     return (
       <Pressable
-        onPress={() => handleOpenAttachment()}
-        className="mt-2 rounded-2xl overflow-hidden bg-slate-100 border border-black/[0.04]"
+        onPress={handleOpenAttachment}
+        className="mt-2 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/60"
       >
         {signedUrl ? (
           <Image
@@ -102,9 +114,11 @@ function AttachmentView({
             {isLoadingUrl ? (
               <ActivityIndicator size="small" color="#4F46E5" />
             ) : (
-              <View className="items-center">
-                <ImageIcon size={24} color="#94A3B8" strokeWidth={1.5} />
-                <Text className="text-xs text-[#64748B] mt-1">Tap to view image</Text>
+              <View className="items-center px-3">
+                <ImageIcon size={24} color="#94A3B8" strokeWidth={1.6} />
+                <Text className="text-xs text-[#64748B] mt-1 text-center">
+                  {loadFailed ? "Tap to retry loading image" : "Tap to view image"}
+                </Text>
               </View>
             )}
           </View>
@@ -116,7 +130,7 @@ function AttachmentView({
   if (attachmentType === "pdf") {
     return (
       <Pressable
-        onPress={() => handleOpenAttachment()}
+        onPress={handleOpenAttachment}
         className={`mt-2 flex-row items-center gap-3 p-3 rounded-2xl border ${
           isMe
             ? "bg-slate-800 border-slate-700"
@@ -157,6 +171,7 @@ export default function GlobalChat() {
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const currentUserId = session?.user?.id;
+  const listRef = useRef<FlashListRef<ChatMessage> | null>(null);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
@@ -173,15 +188,62 @@ export default function GlobalChat() {
     };
   }, []);
 
+  const [roomId, setRoomId] = useState<string>("");
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [isResolvingRoom, setIsResolvingRoom] = useState<boolean>(true);
+
+  const resolveRoom = useCallback(async () => {
+    setIsResolvingRoom(true);
+    setRoomError(null);
+    try {
+      const id = await fetchGlobalRoomId();
+      setRoomId(id);
+    } catch (err) {
+      setRoomError(
+        err instanceof Error ? err.message : "Couldn't load the global chat room."
+      );
+    } finally {
+      setIsResolvingRoom(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    resolveRoom();
+  }, [resolveRoom]);
+
   const {
     messages,
     isLoading,
+    isLoadingMore,
+    hasMore,
     isSending,
     error,
     sendText,
     sendAttachment,
     refresh,
-  } = useChat(GLOBAL_ROOM_ID);
+    loadMore,
+  } = useChat(roomId);
+
+  const combinedLoading = isResolvingRoom || isLoading;
+  const combinedError = roomError ?? error;
+  const handleRefresh = useCallback(() => {
+    if (!roomId) return resolveRoom();
+    return refresh();
+  }, [roomId, resolveRoom, refresh]);
+
+  const chronologicalMessages = useMemo(
+    () => [...messages].reverse(),
+    [messages]
+  );
+
+  useEffect(() => {
+    if (chronologicalMessages.length > 0) {
+      const timer = setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [chronologicalMessages.length]);
 
   const [inputText, setInputText] = useState("");
   const [selectedFile, setSelectedFile] = useState<{
@@ -198,25 +260,29 @@ export default function GlobalChat() {
       if (!permission.granted) {
         Alert.alert(
           "Permission Required",
-          "Please grant camera roll permissions to share images."
+          "Please grant photo library permissions to share images."
         );
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ["images"],
         allowsEditing: true,
         quality: 0.8,
       });
 
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
-        const uri = asset.uri;
-        const extension = uri.split(".").pop() || "jpg";
-        const mimeType = asset.mimeType || `image/${extension}`;
+        if (asset.fileSize && asset.fileSize > MAX_CHAT_ATTACHMENT_BYTES) {
+          Alert.alert("File too large", "Please choose an image 3 MB or smaller.");
+          return;
+        }
+        const extension = getSafeExtension(asset.fileName, asset.mimeType, "jpg");
+        const mimeType =
+          asset.mimeType || (extension === "png" ? "image/png" : "image/jpeg");
 
         setSelectedFile({
-          uri,
+          uri: asset.uri,
           mimeType,
           extension,
           type: "image",
@@ -224,7 +290,7 @@ export default function GlobalChat() {
         });
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to pick image");
+      Alert.alert("Error", err?.message || "Failed to pick image");
     }
   };
 
@@ -237,20 +303,21 @@ export default function GlobalChat() {
 
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
-        const uri = asset.uri;
-        const extension = "pdf";
-        const mimeType = asset.mimeType || "application/pdf";
+        if (asset.size && asset.size > MAX_CHAT_ATTACHMENT_BYTES) {
+          Alert.alert("File too large", "Please choose a PDF 3 MB or smaller.");
+          return;
+        }
 
         setSelectedFile({
-          uri,
-          mimeType,
-          extension,
+          uri: asset.uri,
+          mimeType: asset.mimeType || "application/pdf",
+          extension: "pdf",
           type: "pdf",
           name: asset.name || "PDF Document",
         });
       }
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to pick document");
+      Alert.alert("Error", err?.message || "Failed to pick document");
     }
   };
 
@@ -260,56 +327,51 @@ export default function GlobalChat() {
     if (!currentUserId) {
       Alert.alert(
         "Sign In Required",
-        "Please sign in to your account to send messages in Global Chat."
+        "Please sign in to send messages in Community Chat."
       );
       return;
     }
 
-    try {
-      if (selectedFile) {
-        const fileToSend = selectedFile;
-        const textCaption = inputText.trim();
+    if (selectedFile) {
+      const res = await sendAttachment(
+        selectedFile.uri,
+        selectedFile.mimeType,
+        selectedFile.extension,
+        selectedFile.type,
+        inputText.trim() || undefined
+      );
 
-        // Clear composer state right away
+      if (res.success) {
         setSelectedFile(null);
         setInputText("");
-
-        const res = await sendAttachment(
-          fileToSend.uri,
-          fileToSend.mimeType,
-          fileToSend.extension,
-          fileToSend.type,
-          textCaption || undefined
+      } else {
+        Alert.alert(
+          "Couldn't send attachment",
+          res.reason || "Content moderation rejected this upload."
         );
-
-        if (!res.success) {
-          Alert.alert("Couldn't send", res.reason || "Content moderation rejected this upload");
-        }
-        return;
       }
+      return;
+    }
 
-      const textToSend = inputText.trim();
-      if (!textToSend) return;
+    const textToSend = inputText.trim();
+    if (!textToSend) return;
 
+    const res = await sendText(textToSend);
+    if (res.success) {
       setInputText("");
-      const res = await sendText(textToSend);
-
-      if (!res.success) {
-        Alert.alert("Couldn't send", res.reason || "Content moderation rejected this message");
-      }
-    } catch (err: any) {
-      Alert.alert("Error", err?.message || "An unexpected error occurred while sending");
+    } else {
+      Alert.alert(
+        "Couldn't send message",
+        res.reason || "Content moderation rejected this message."
+      );
     }
   };
 
   const formatMessageTime = (isoString?: string) => {
     if (!isoString) return "";
-    try {
-      const d = new Date(isoString);
-      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    } catch {
-      return "";
-    }
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
   const renderMessageBubble = ({ item }: { item: ChatMessage }) => {
@@ -318,12 +380,12 @@ export default function GlobalChat() {
 
     return (
       <View
-        className={`mb-4 flex-row items-end gap-2 ${
+        className={`mb-3.5 flex-row items-end gap-2 ${
           isMe ? "justify-end" : "justify-start"
         }`}
       >
-        {!isMe && (
-          <View className="w-8 h-8 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mb-1 shadow-xs">
+        {!isMe ? (
+          <View className="w-8 h-8 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mb-1 overflow-hidden">
             {item.sender_avatar_url ? (
               <Image
                 source={{ uri: item.sender_avatar_url }}
@@ -333,39 +395,39 @@ export default function GlobalChat() {
               <Text className="text-xs font-bold text-indigo-700">{initial}</Text>
             )}
           </View>
-        )}
+        ) : null}
 
         <View className={`max-w-[78%] ${isMe ? "items-end" : "items-start"}`}>
-          {!isMe && (
+          {!isMe ? (
             <Text className="text-[10px] font-bold text-[#64748B] mb-1 ml-1">
               {item.sender_name || "Anonymous Learner"}
             </Text>
-          )}
+          ) : null}
 
           <View
             className={`px-4 py-3 rounded-2xl ${
               isMe
-                ? "bg-[#0F172A] rounded-br-xs shadow-xs"
-                : "bg-white rounded-bl-xs border border-black/[0.04] shadow-xs"
+                ? "bg-[#0F172A] rounded-br-sm"
+                : "bg-white rounded-bl-sm border border-slate-200/70"
             }`}
           >
             {item.text ? (
               <Text
                 className={`text-sm leading-5 ${
-                  isMe ? "text-white font-medium" : "text-[#0F172A] font-normal"
+                  isMe ? "text-white font-medium" : "text-[#0F172A]"
                 }`}
               >
                 {item.text}
               </Text>
             ) : null}
 
-            {item.attachment_url && (
+            {item.attachment_url ? (
               <AttachmentView
                 attachmentUrl={item.attachment_url}
                 attachmentType={item.attachment_type}
                 isMe={isMe}
               />
-            )}
+            ) : null}
           </View>
 
           <Text
@@ -381,35 +443,37 @@ export default function GlobalChat() {
   };
 
   const bottomInset = insets.bottom > 0 ? insets.bottom : 8;
-  const composerBottomPadding = isKeyboardVisible ? 8 : bottomInset + 54;
+  const composerBottomPadding = isKeyboardVisible ? 8 : bottomInset + 58;
 
   return (
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
-        {/* Soft Bento Community Header */}
-        <View className="h-14 border-b border-black/[0.04] px-5 flex-row items-center justify-between bg-[#F9F9FB]/90">
+        {/* Header */}
+        <View className="h-14 border-b border-slate-200/60 px-5 flex-row items-center justify-between bg-[#F9F9FB]/90">
           <View className="flex-row items-center gap-2.5">
-            <View className="w-8 h-8 rounded-xl bg-white border border-black/[0.04] items-center justify-center shadow-xs">
+            <View className="w-8 h-8 rounded-xl bg-white border border-slate-200/70 items-center justify-center">
               <MessageCircle size={16} color="#4F46E5" strokeWidth={2} />
             </View>
             <View>
-              <View className="flex-row items-center gap-1.5">
-                <Text className="text-sm font-extrabold text-[#0F172A] tracking-tight">Community Forum</Text>
-              </View>
+              <Text className="text-sm font-extrabold text-[#0F172A] tracking-tight">
+                Community Chat
+              </Text>
               <View className="flex-row items-center gap-1.5">
                 <View className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 <Text className="text-[10px] text-emerald-600 font-bold tracking-wide">
-                  Live Moderation Active
+                  AI Moderation Active
                 </Text>
               </View>
             </View>
           </View>
 
           <AnimatedPressable
-            onPress={() => refresh()}
-            className="w-8 h-8 rounded-full bg-white border border-black/[0.04] items-center justify-center active:bg-slate-50 shadow-xs"
+            onPress={() => handleRefresh()}
+            accessibilityRole="button"
+            accessibilityLabel="Refresh messages"
+            className="w-8 h-8 rounded-full bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
           >
-            <RefreshCw size={13} color="#64748B" strokeWidth={1.8} />
+            <RefreshCw size={13} color="#64748B" strokeWidth={1.9} />
           </AnimatedPressable>
         </View>
 
@@ -417,107 +481,157 @@ export default function GlobalChat() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           className="flex-1"
         >
-          {/* Messages List */}
-          {isLoading && messages.length === 0 ? (
+          {combinedLoading && messages.length === 0 ? (
             <View className="flex-1 items-center justify-center">
-              <ActivityIndicator size="large" color="#0F172A" />
-              <Text className="text-[#64748B] text-xs font-medium mt-3">Connecting to community stream...</Text>
+              <ActivityIndicator size="large" color="#4F46E5" />
+              <Text className="text-[#64748B] text-xs font-medium mt-3">
+                Loading community stream...
+              </Text>
+            </View>
+          ) : combinedError && messages.length === 0 ? (
+            <View className="flex-1 items-center justify-center px-6">
+              <View className="w-full max-w-[320px] bg-rose-50 border border-rose-200/80 rounded-3xl p-6 items-center">
+                <View className="w-11 h-11 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
+                  <AlertCircle size={22} color="#E11D48" strokeWidth={2} />
+                </View>
+                <Text className="text-[#0F172A] text-sm font-bold mb-1">
+                  Couldn't load chat
+                </Text>
+                <Text className="text-rose-700 text-xs text-center mb-4 leading-relaxed">
+                  {combinedError}
+                </Text>
+                <View className="w-36">
+                  <Button label="Retry" size="sm" onPress={handleRefresh} />
+                </View>
+              </View>
             </View>
           ) : messages.length === 0 ? (
             <View className="flex-1 items-center justify-center px-8">
               <BentoCard variant="rose" className="p-6 items-center w-full max-w-[340px]">
-                <View className="w-12 h-12 rounded-2xl bg-white border border-black/[0.04] items-center justify-center mb-3 shadow-xs">
+                <View className="w-12 h-12 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
                   <Users size={22} color="#E11D48" strokeWidth={2} />
                 </View>
                 <Text className="text-base font-extrabold text-[#0F172A] text-center tracking-tight">
-                  Global Learning Stream 🎓
+                  Start the conversation
                 </Text>
                 <Text className="text-xs text-[#64748B] text-center mt-1 leading-relaxed">
-                  Connect with learners worldwide. Share notes, questions, and discuss ongoing lessons.
+                  Share questions, notes, images, or PDFs (max 3 MB) with fellow learners.
                 </Text>
               </BentoCard>
             </View>
           ) : (
             <View className="flex-1 px-4 pt-4">
               <FlashList
-                data={[...messages].reverse()}
+                ref={listRef}
+                data={chronologicalMessages}
                 renderItem={renderMessageBubble}
                 keyExtractor={(item) => item.id}
-                maintainVisibleContentPosition={{
-                  startRenderingFromBottom: true,
-                  autoscrollToBottomThreshold: 0.1,
-                }}
+                ListHeaderComponent={
+                  hasMore ? (
+                    <View className="items-center mb-3">
+                      <Pressable
+                        onPress={loadMore}
+                        disabled={isLoadingMore}
+                        className="px-4 py-1.5 rounded-full bg-white border border-slate-200/80 active:bg-slate-50 flex-row items-center gap-2"
+                      >
+                        {isLoadingMore ? (
+                          <ActivityIndicator size="small" color="#4F46E5" />
+                        ) : (
+                          <Text className="text-xs font-semibold text-[#475569]">
+                            Load older messages
+                          </Text>
+                        )}
+                      </Pressable>
+                    </View>
+                  ) : null
+                }
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingBottom: 16 }}
               />
             </View>
           )}
 
-          {/* Selected Attachment Banner */}
-          {selectedFile && (
-            <View className="bg-white border-t border-black/[0.04] px-4 py-2 flex-row items-center justify-between shadow-xs">
-              <View className="flex-row items-center gap-2 flex-1 mr-2">
+          {/* Selected Attachment Preview Banner */}
+          {selectedFile ? (
+            <View className="bg-white border-t border-slate-200/60 px-4 py-2.5 flex-row items-center justify-between">
+              <View className="flex-row items-center gap-2.5 flex-1 mr-2">
                 {selectedFile.type === "image" ? (
-                  <ImageIcon size={16} color="#4F46E5" strokeWidth={1.8} />
+                  <Image
+                    source={{ uri: selectedFile.uri }}
+                    className="w-9 h-9 rounded-xl bg-slate-100"
+                    resizeMode="cover"
+                  />
                 ) : (
-                  <FileText size={16} color="#4F46E5" strokeWidth={1.8} />
+                  <View className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
+                    <FileText size={16} color="#4F46E5" strokeWidth={1.9} />
+                  </View>
                 )}
-                <Text className="text-xs font-bold text-[#0F172A] flex-1" numberOfLines={1}>
-                  {selectedFile.name}
-                </Text>
+                <View className="flex-1">
+                  <Text className="text-xs font-bold text-[#0F172A]" numberOfLines={1}>
+                    {selectedFile.name}
+                  </Text>
+                  <Text className="text-[10px] text-[#64748B]">
+                    Ready to send (moderated)
+                  </Text>
+                </View>
               </View>
               <Pressable
                 onPress={() => setSelectedFile(null)}
-                className="px-2.5 py-1 bg-slate-100 rounded-lg active:bg-slate-200"
+                disabled={isSending}
+                hitSlop={8}
+                className="w-7 h-7 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
               >
-                <Text className="text-xs text-[#64748B] font-bold">Remove</Text>
+                <X size={14} color="#64748B" />
               </Pressable>
             </View>
-          )}
+          ) : null}
 
-          {/* Soft Bento Chat Composer */}
+          {/* Composer */}
           <View
             style={{ paddingBottom: composerBottomPadding }}
-            className="border-t border-black/[0.04] bg-white/95 px-4 pt-3 flex-row items-center gap-2 shadow-sm"
+            className="border-t border-slate-200/60 bg-white/95 px-4 pt-3 flex-row items-end gap-2"
           >
-            {/* Image Picker Button */}
             <Pressable
-              onPress={() => handlePickImage()}
+              onPress={handlePickImage}
               disabled={isSending}
-              className="w-9 h-9 rounded-2xl bg-slate-50 items-center justify-center border border-black/[0.06] active:bg-slate-100"
+              accessibilityRole="button"
+              accessibilityLabel="Attach image"
+              className="w-10 h-10 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
             >
-              <ImageIcon size={16} color="#64748B" strokeWidth={1.8} />
+              <ImageIcon size={17} color="#64748B" strokeWidth={1.8} />
             </Pressable>
 
-            {/* PDF Document Picker Button */}
             <Pressable
-              onPress={() => handlePickDocument()}
+              onPress={handlePickDocument}
               disabled={isSending}
-              className="w-9 h-9 rounded-2xl bg-slate-50 items-center justify-center border border-black/[0.06] active:bg-slate-100"
+              accessibilityRole="button"
+              accessibilityLabel="Attach PDF"
+              className="w-10 h-10 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
             >
-              <FileText size={16} color="#64748B" strokeWidth={1.8} />
+              <FileText size={17} color="#64748B" strokeWidth={1.8} />
             </Pressable>
 
-            {/* Text Input */}
             <TextInput
               value={inputText}
               onChangeText={setInputText}
               placeholder={
-                selectedFile ? "Add an optional caption..." : "Share insights with peers..."
+                selectedFile ? "Add an optional caption..." : "Share with peers..."
               }
               placeholderTextColor="#94A3B8"
-              className="flex-1 bg-slate-50 rounded-2xl px-4 py-2.5 text-sm text-[#0F172A] border border-black/[0.06] font-medium"
+              multiline
+              maxLength={2000}
+              style={{ maxHeight: 100 }}
+              className="flex-1 bg-slate-50 rounded-2xl px-4 py-2.5 text-sm text-[#0F172A] border border-slate-200/80 font-medium"
               editable={!isSending}
-              onSubmitEditing={() => handleSend()}
-              returnKeyType="send"
             />
 
-            {/* Send Button */}
             <Pressable
-              onPress={() => handleSend()}
-              disabled={isSending || (!inputText.trim() && !selectedFile)}
-              className={`w-9 h-9 rounded-2xl items-center justify-center active:opacity-75 shadow-xs ${
-                (inputText.trim() || selectedFile) && !isSending
+              onPress={handleSend}
+              disabled={isSending || !roomId || (!inputText.trim() && !selectedFile)}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              className={`w-10 h-10 rounded-2xl items-center justify-center active:opacity-80 ${
+                roomId && (inputText.trim() || selectedFile) && !isSending
                   ? "bg-[#0F172A]"
                   : "bg-slate-200 opacity-60"
               }`}
@@ -526,8 +640,8 @@ export default function GlobalChat() {
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <SendHorizontal
-                  size={15}
-                  color={(inputText.trim() || selectedFile) ? "#FFFFFF" : "#94A3B8"}
+                  size={16}
+                  color={inputText.trim() || selectedFile ? "#FFFFFF" : "#94A3B8"}
                   strokeWidth={2}
                 />
               )}

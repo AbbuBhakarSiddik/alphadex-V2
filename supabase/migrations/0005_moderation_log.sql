@@ -15,6 +15,16 @@ create table if not exists public.moderation_log (
 alter table public.moderation_log enable row level security;
 
 -- Only service_role can insert or select moderation logs (tamper-proof audit trail)
-create policy "Service role manages moderation log"
-  on public.moderation_log for all
-  using (auth.role() = 'service_role');
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'moderation_log'
+      and policyname = 'Service role manages moderation log'
+  ) then
+    create policy "Service role manages moderation log"
+      on public.moderation_log for all
+      using (auth.role() = 'service_role');
+  end if;
+end;
+$$;

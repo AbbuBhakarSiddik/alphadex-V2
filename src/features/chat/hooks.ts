@@ -1,26 +1,52 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { supabase } from "../../lib/supabase";
 import {
-  fetchMessages,
+  fetchMessagesPage,
+  fetchPublicProfiles,
   uploadAttachment,
   sendMessage,
+  CHAT_PAGE_SIZE,
+  type ChatCursor,
 } from "./api";
 import type { ChatMessage, SendMessageResponse } from "./types";
+
+function normalizeMessage(raw: any): ChatMessage {
+  return {
+    id: raw.id,
+    room_id: raw.room_id,
+    user_id: raw.user_id || raw.sender_id,
+    text: raw.text ?? raw.content ?? null,
+    attachment_url: raw.attachment_url,
+    attachment_type: raw.attachment_type,
+    status: raw.status,
+    created_at: raw.created_at,
+    sender_name: raw.profiles?.full_name ?? raw.sender_name ?? "Anonymous",
+    sender_avatar_url: raw.profiles?.avatar_url ?? raw.sender_avatar_url ?? null,
+  };
+}
 
 export function useChat(roomId: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [hasMore, setHasMore] = useState<boolean>(false);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const cursorRef = useRef<ChatCursor | null>(null);
+  const loadingMoreRef = useRef<boolean>(false);
 
-  // Load initial messages
   const loadMessages = useCallback(async () => {
-    if (!roomId) return;
+    if (!roomId) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
-      const data = await fetchMessages(roomId);
-      setMessages(data);
+      const page = await fetchMessagesPage(roomId, { limit: CHAT_PAGE_SIZE });
+      setMessages(page.messages);
+      setHasMore(page.hasMore);
+      cursorRef.current = page.nextCursor;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load chat messages");
     } finally {
@@ -28,11 +54,41 @@ export function useChat(roomId: string) {
     }
   }, [roomId]);
 
+  const loadMore = useCallback(async () => {
+    if (!roomId || !hasMore || loadingMoreRef.current || !cursorRef.current) {
+      return;
+    }
+    loadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    try {
+      const page = await fetchMessagesPage(roomId, {
+        limit: CHAT_PAGE_SIZE,
+        before: cursorRef.current,
+      });
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        const older = page.messages.filter((m) => !seen.has(m.id));
+        return [...prev, ...older];
+      });
+      setHasMore(page.hasMore);
+      cursorRef.current = page.nextCursor;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load older messages"
+      );
+    } finally {
+      loadingMoreRef.current = false;
+      setIsLoadingMore(false);
+    }
+  }, [roomId, hasMore]);
+
   useEffect(() => {
+    cursorRef.current = null;
+    setHasMore(false);
     loadMessages();
   }, [loadMessages]);
 
-  // Subscribe to real-time inserts for this room
+  // Subscribe to real-time INSERT, UPDATE, and DELETE events for this room
   useEffect(() => {
     if (!roomId) return;
 
@@ -51,44 +107,66 @@ export function useChat(roomId: string) {
           if (raw.status !== "visible") return;
 
           const userId = raw.user_id || raw.sender_id;
-
-          // Fetch sender profile details for the incoming message
           let sender_name = raw.sender_name || "Anonymous";
           let sender_avatar_url: string | null = raw.sender_avatar_url || null;
 
           if (userId && !raw.sender_name) {
-            const { data: profile } = await supabase
-              .from("profiles")
-              .select("full_name, avatar_url")
-              .eq("id", userId)
-              .maybeSingle();
-
+            const profiles = await fetchPublicProfiles([userId]);
+            const profile = profiles.get(userId);
             if (profile) {
               sender_name = profile.full_name ?? "Anonymous";
               sender_avatar_url = profile.avatar_url ?? null;
             }
           }
 
-          const newMsg: ChatMessage = {
-            id: raw.id,
-            room_id: raw.room_id,
-            user_id: userId,
-            text: raw.text ?? raw.content ?? null,
-            attachment_url: raw.attachment_url,
-            attachment_type: raw.attachment_type,
-            status: raw.status,
-            created_at: raw.created_at,
+          const newMsg = normalizeMessage({
+            ...raw,
             sender_name,
             sender_avatar_url,
-          };
+          });
 
           setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) {
-              return prev;
-            }
-            // List is inverted, so newest messages are at index 0
+            if (prev.some((m) => m.id === newMsg.id)) return prev;
             return [newMsg, ...prev];
           });
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "chat_messages",
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          const raw = payload.new as any;
+          if (raw.status !== "visible") {
+            setMessages((prev) => prev.filter((m) => m.id !== raw.id));
+          } else {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === raw.id
+                  ? { ...m, text: raw.text ?? raw.content ?? m.text }
+                  : m
+              )
+            );
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "chat_messages",
+          filter: `room_id=eq.${roomId}`,
+        },
+        (payload) => {
+          const oldRow = payload.old as any;
+          if (oldRow?.id) {
+            setMessages((prev) => prev.filter((m) => m.id !== oldRow.id));
+          }
         }
       )
       .subscribe();
@@ -98,7 +176,6 @@ export function useChat(roomId: string) {
     };
   }, [roomId]);
 
-  // Send a text message
   const sendText = useCallback(
     async (text: string): Promise<SendMessageResponse> => {
       const trimmed = text.trim();
@@ -110,21 +187,7 @@ export function useChat(roomId: string) {
       try {
         const res = await sendMessage(roomId, trimmed);
         if (res.success && res.message) {
-          const raw = res.message as any;
-          const normalizedMsg: ChatMessage = {
-            id: raw.id,
-            room_id: raw.room_id,
-            user_id: raw.user_id || raw.sender_id,
-            text: raw.text ?? raw.content ?? null,
-            attachment_url: raw.attachment_url,
-            attachment_type: raw.attachment_type,
-            status: raw.status,
-            created_at: raw.created_at,
-            sender_name: raw.sender_name ?? "Anonymous",
-            sender_avatar_url: raw.sender_avatar_url ?? null,
-          };
-
-          // Add to local state if not already received via realtime
+          const normalizedMsg = normalizeMessage(res.message);
           setMessages((prev) => {
             if (prev.some((m) => m.id === normalizedMsg.id)) return prev;
             return [normalizedMsg, ...prev];
@@ -132,8 +195,10 @@ export function useChat(roomId: string) {
         }
         return res;
       } catch (err) {
-        const reason = err instanceof Error ? err.message : "Failed to send message";
-        return { success: false, reason };
+        return {
+          success: false,
+          reason: err instanceof Error ? err.message : "Failed to send message",
+        };
       } finally {
         setIsSending(false);
       }
@@ -141,7 +206,6 @@ export function useChat(roomId: string) {
     [roomId]
   );
 
-  // Send an attachment (and optional accompanying text caption)
   const sendAttachment = useCallback(
     async (
       fileUri: string,
@@ -156,28 +220,16 @@ export function useChat(roomId: string) {
 
       setIsSending(true);
       try {
-        // Step 1: Upload to chat-pending bucket
         const pendingPath = await uploadAttachment(fileUri, mimeType, fileExtension);
-
-        // Step 2: Invoke Edge Function for validation & moderation
-        const res = await sendMessage(roomId, text?.trim() || undefined, pendingPath, attachmentType);
+        const res = await sendMessage(
+          roomId,
+          text?.trim() || undefined,
+          pendingPath,
+          attachmentType
+        );
 
         if (res.success && res.message) {
-          const raw = res.message as any;
-          const normalizedMsg: ChatMessage = {
-            id: raw.id,
-            room_id: raw.room_id,
-            user_id: raw.user_id || raw.sender_id,
-            text: raw.text ?? raw.content ?? null,
-            attachment_url: raw.attachment_url,
-            attachment_type: raw.attachment_type,
-            status: raw.status,
-            created_at: raw.created_at,
-            sender_name: raw.sender_name ?? "Anonymous",
-            sender_avatar_url: raw.sender_avatar_url ?? null,
-          };
-
-          // Add to local state if not already present
+          const normalizedMsg = normalizeMessage(res.message);
           setMessages((prev) => {
             if (prev.some((m) => m.id === normalizedMsg.id)) return prev;
             return [normalizedMsg, ...prev];
@@ -185,8 +237,13 @@ export function useChat(roomId: string) {
         }
         return res;
       } catch (err) {
-        const reason = err instanceof Error ? err.message : "Failed to upload or send attachment";
-        return { success: false, reason };
+        return {
+          success: false,
+          reason:
+            err instanceof Error
+              ? err.message
+              : "Failed to upload or send attachment",
+        };
       } finally {
         setIsSending(false);
       }
@@ -197,9 +254,12 @@ export function useChat(roomId: string) {
   return {
     messages,
     isLoading,
+    isLoadingMore,
+    hasMore,
     isSending,
     error,
     refresh: loadMessages,
+    loadMore,
     sendText,
     sendAttachment,
   };

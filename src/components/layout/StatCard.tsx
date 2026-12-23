@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, Platform } from "react-native";
+import { View, Text } from "react-native";
+import { shadows } from "../../theme/shadows";
 
 type Props = {
   icon: React.ComponentType<any>;
@@ -7,32 +8,43 @@ type Props = {
   label: string;
   delta?: string;
   deltaPositive?: boolean;
+  accent?: "indigo" | "emerald" | "amber" | "rose";
 };
 
-export function StatCard({ icon: Icon, value, label, delta, deltaPositive = true }: Props) {
+const ACCENT_MAP = {
+  indigo: { bg: "bg-indigo-50", border: "border-indigo-100", color: "#4F46E5" },
+  emerald: { bg: "bg-emerald-50", border: "border-emerald-100", color: "#059669" },
+  amber: { bg: "bg-amber-50", border: "border-amber-100", color: "#D97706" },
+  rose: { bg: "bg-rose-50", border: "border-rose-100", color: "#E11D48" },
+};
+
+export function StatCard({
+  icon: Icon,
+  value,
+  label,
+  delta,
+  deltaPositive = true,
+  accent = "indigo",
+}: Props) {
+  const palette = ACCENT_MAP[accent];
+
   return (
     <View
-      className="bg-white rounded-3xl p-4 flex-1 border border-black/[0.04]"
-      style={Platform.select({
-        ios: {
-          shadowColor: "#0F172A",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.04,
-          shadowRadius: 8,
-        },
-        android: {
-          elevation: 2,
-        },
-      })}
+      className="bg-white rounded-3xl p-4 flex-1 border border-slate-200/60"
+      style={shadows.sm}
     >
-      <View className="w-10 h-10 rounded-2xl bg-indigo-50 items-center justify-center mb-3 border border-indigo-100/50">
-        <Icon size={18} color="#4F46E5" strokeWidth={1.8} />
+      <View
+        className={`w-9 h-9 rounded-2xl ${palette.bg} items-center justify-center mb-2.5 border ${palette.border}`}
+      >
+        <Icon size={17} color={palette.color} strokeWidth={1.9} />
       </View>
-      <Text className="text-2xl font-extrabold text-[#0F172A] tracking-tight">{value}</Text>
-      <Text className="text-xs text-[#64748B] mt-0.5 font-medium">{label}</Text>
+      <Text className="text-xl font-extrabold text-[#0F172A] tracking-tight">
+        {value}
+      </Text>
+      <Text className="text-[11px] text-[#64748B] mt-0.5 font-medium">{label}</Text>
       {delta ? (
         <Text
-          className={`text-xs font-bold mt-1.5 ${
+          className={`text-[11px] font-bold mt-1.5 ${
             deltaPositive ? "text-emerald-600" : "text-rose-500"
           }`}
         >
