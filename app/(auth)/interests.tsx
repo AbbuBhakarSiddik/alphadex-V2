@@ -11,6 +11,7 @@ import { setUserInterests } from "../../src/features/interests/api";
 import { STUDY_TOPICS } from "../../src/features/interests/topics";
 import { useAuth } from "../../src/features/auth/hooks";
 import { useFeedStore } from "../../src/features/feed/store";
+import { colors } from "../../src/theme/colors";
 
 export default function Interests() {
   const router = useRouter();
@@ -48,20 +49,20 @@ export default function Interests() {
         {/* Progress Bar Header */}
         <View className="px-6 pt-4 pb-3">
           <View className="flex-row items-center justify-between mb-2">
-            <View className="flex-row items-center gap-1.5 bg-white border border-slate-200/60 px-3 py-1 rounded-full">
-              <Compass size={12} color="#4F46E5" />
-              <Text className="text-[11px] font-bold text-[#0F172A]">
+            <View className="flex-row items-center gap-1.5 bg-card border border-slate-200/60 px-3 py-1 rounded-full">
+              <Compass size={12} color={colors.brand.indigo} />
+              <Text className="text-xs font-bold text-ink">
                 Step 2 of 2
               </Text>
             </View>
-            <Text className="text-xs font-semibold text-[#64748B]">
+            <Text className="text-xs font-semibold text-ink-secondary">
               {selectedIds.length} / 3 minimum
             </Text>
           </View>
 
           <View className="w-full h-1.5 bg-slate-200/70 rounded-full overflow-hidden">
             <LinearGradient
-              colors={["#4F46E5", "#06B6D4"]}
+              colors={[colors.brand.indigo, "#06B6D4"]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={{ width: `${progressPercent}%`, height: "100%" }}
@@ -74,10 +75,10 @@ export default function Interests() {
           contentContainerStyle={{ paddingBottom: 32 }}
           showsVerticalScrollIndicator={false}
         >
-          <Text className="text-2xl font-extrabold text-[#0F172A] tracking-tight mb-1">
+          <Text className="text-2xl font-extrabold text-ink tracking-tight mb-1">
             Curate Your Feed
           </Text>
-          <Text className="text-xs text-[#64748B] mb-5 leading-relaxed">
+          <Text className="text-xs text-ink-secondary mb-5 leading-relaxed">
             Select 3 or more topics to personalize your videos, articles, and AI study suggestions.
           </Text>
 
@@ -95,9 +96,9 @@ export default function Interests() {
         </ScrollView>
 
         {/* Sticky Bottom Action Container */}
-        <View className="px-6 py-4 bg-white rounded-t-3xl border-t border-slate-200/60">
+        <View className="px-6 py-4 bg-card rounded-t-3xl border-t border-slate-200/60">
           <View className="flex-row items-center justify-between mb-3.5">
-            <Text className="text-xs font-medium text-[#64748B]">
+            <Text className="text-xs font-medium text-ink-secondary">
               Selected topics
             </Text>
             <View className="flex-row items-center gap-1.5">
@@ -108,7 +109,7 @@ export default function Interests() {
               ) : null}
               <Text
                 className={`text-xs font-bold ${
-                  selectedIds.length >= 3 ? "text-emerald-600" : "text-[#4F46E5]"
+                  selectedIds.length >= 3 ? "text-emerald-700" : "text-brand-indigo"
                 }`}
               >
                 {selectedIds.length} of 3 minimum
@@ -126,7 +127,7 @@ export default function Interests() {
             isLoading={isSaving}
             disabled={isContinueDisabled}
             variant="primary"
-            icon={<ArrowRight size={16} color="#FFFFFF" strokeWidth={2.2} />}
+            icon={<ArrowRight size={16} color={colors.ink.white} strokeWidth={2.2} />}
           />
         </View>
       </SafeAreaView>

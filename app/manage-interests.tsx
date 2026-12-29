@@ -11,11 +11,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Search, X, Tv, AlertCircle } from "lucide-react-native";
+import { Search, X, Tv } from "lucide-react-native";
 import { Chip } from "../src/components/ui/Chip";
 import { Button } from "../src/components/ui/Button";
 import { ScreenHeader } from "../src/components/ui/ScreenHeader";
+import { StatusState } from "../src/components/ui/StatusState";
 import { AuroraBackground } from "../src/components/ui/AuroraBackground";
+import { colors } from "../src/theme/colors";
 import {
   getUserInterests,
   setUserInterests,
@@ -121,11 +123,12 @@ export default function ManageInterests() {
     try {
       await setUserInterests(selectedIds);
       setNeedsRefresh(true);
-      Alert.alert("Saved", "Your topics have been updated.", [
-        { text: "OK", onPress: () => router.back() },
-      ]);
+      router.back();
     } catch (err: any) {
-      Alert.alert("Error", err?.message || "Failed to save your interests.");
+      Alert.alert(
+        "Couldn't save topics",
+        err?.message || "Please check your connection and try again."
+      );
     } finally {
       setIsSaving(false);
     }
@@ -143,28 +146,20 @@ export default function ManageInterests() {
         />
 
         {isLoading ? (
-          <View className="flex-1 justify-center items-center">
-            <ActivityIndicator size="large" color="#4F46E5" />
-            <Text className="text-[#64748B] text-xs mt-3 font-medium">
-              Loading your interests...
-            </Text>
-          </View>
+          <StatusState
+            mode="loading"
+            title="Loading your interests..."
+            message="Fetching your topics and followed channels."
+          />
         ) : loadError ? (
           <View className="flex-1 justify-center items-center px-6">
-            <View className="w-full max-w-[320px] bg-rose-50 border border-rose-200/80 rounded-3xl p-6 items-center">
-              <View className="w-11 h-11 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
-                <AlertCircle size={22} color="#E11D48" />
-              </View>
-              <Text className="text-sm font-bold text-[#0F172A] mb-1">
-                Couldn't load topics
-              </Text>
-              <Text className="text-xs text-rose-700 text-center mb-4">
-                {loadError}
-              </Text>
-              <View className="w-36">
-                <Button label="Retry" size="sm" onPress={loadTopics} />
-              </View>
-            </View>
+            <StatusState
+              mode="error"
+              title="Couldn't load topics"
+              message={loadError}
+              actionLabel="Retry"
+              onAction={loadTopics}
+            />
           </View>
         ) : (
           <>
@@ -175,10 +170,10 @@ export default function ManageInterests() {
               showsVerticalScrollIndicator={false}
             >
               {/* Section 1: Study Topics */}
-              <Text className="text-lg font-extrabold text-[#0F172A] mb-1 tracking-tight">
+              <Text className="text-lg font-extrabold text-ink mb-1 tracking-tight">
                 Study Topics
               </Text>
-              <Text className="text-[#64748B] text-xs mb-4 leading-relaxed">
+              <Text className="text-ink-secondary text-xs mb-4 leading-relaxed">
                 Select at least 3 topics to personalize your feed and AI tutor.
               </Text>
 
@@ -195,21 +190,22 @@ export default function ManageInterests() {
               </View>
 
               {/* Section 2: Channel Search */}
-              <Text className="text-base font-extrabold text-[#0F172A] mb-1 tracking-tight">
+              <Text className="text-base font-extrabold text-ink mb-1 tracking-tight">
                 Follow YouTube Channels
               </Text>
-              <Text className="text-[#64748B] text-xs mb-3 leading-relaxed">
+              <Text className="text-ink-secondary text-xs mb-3 leading-relaxed">
                 Search educational creators to pull their uploads into your feed.
               </Text>
 
-              <View className="flex-row items-center bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2.5 mb-4">
-                <Search size={16} color="#94A3B8" />
+              <View className="flex-row items-center min-h-[48px] bg-card border border-slate-200/80 rounded-2xl pl-3.5 pr-1.5 mb-4">
+                <Search size={16} color={colors.ink.secondary} />
                 <TextInput
                   value={channelQuery}
                   onChangeText={setChannelQuery}
                   placeholder="Search (e.g. 3Blue1Brown, Veritasium)..."
-                  placeholderTextColor="#94A3B8"
-                  className="flex-1 text-sm text-[#0F172A] ml-2.5 p-0 font-medium"
+                  placeholderTextColor={colors.ink.secondary}
+                  accessibilityLabel="Search YouTube channels"
+                  className="flex-1 text-sm text-ink ml-2.5 py-2.5 font-medium"
                   autoCapitalize="none"
                   autoCorrect={false}
                   returnKeyType="search"
@@ -217,18 +213,20 @@ export default function ManageInterests() {
                 {channelQuery.length > 0 ? (
                   <Pressable
                     onPress={() => setChannelQuery("")}
-                    hitSlop={8}
-                    className="w-6 h-6 rounded-full bg-slate-100 items-center justify-center"
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear channel search"
+                    hitSlop={4}
+                    className="w-9 h-9 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                   >
-                    <X size={13} color="#64748B" />
+                    <X size={14} color={colors.ink.secondary} />
                   </Pressable>
                 ) : null}
               </View>
 
               {isSearching ? (
                 <View className="py-4 items-center mb-4">
-                  <ActivityIndicator size="small" color="#4F46E5" />
-                  <Text className="text-xs text-[#64748B] mt-2 font-medium">
+                  <ActivityIndicator size="small" color={colors.brand.indigo} />
+                  <Text className="text-xs text-ink-secondary mt-2 font-medium">
                     Searching channels...
                   </Text>
                 </View>
@@ -240,7 +238,7 @@ export default function ManageInterests() {
                 </View>
               ) : searchResults.length > 0 ? (
                 <View className="mb-6 gap-2">
-                  <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-1 px-0.5">
+                  <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider mb-1 px-0.5">
                     Search Results
                   </Text>
                   {searchResults.map((result) => {
@@ -250,7 +248,7 @@ export default function ManageInterests() {
                     return (
                       <View
                         key={result.channelId}
-                        className="flex-row items-center justify-between p-3.5 rounded-2xl bg-white border border-slate-200/60"
+                        className="flex-row items-center justify-between p-3.5 rounded-2xl bg-card border border-slate-200/60"
                       >
                         <View className="flex-row items-center gap-3 flex-1 mr-3">
                           {result.thumbnailUrl ? (
@@ -260,11 +258,11 @@ export default function ManageInterests() {
                             />
                           ) : (
                             <View className="w-9 h-9 rounded-full bg-indigo-50 items-center justify-center">
-                              <Tv size={16} color="#4F46E5" />
+                              <Tv size={16} color={colors.brand.indigo} />
                             </View>
                           )}
                           <Text
-                            className="text-sm font-bold text-[#0F172A] flex-1"
+                            className="text-sm font-bold text-ink flex-1"
                             numberOfLines={1}
                           >
                             {result.name}
@@ -275,14 +273,21 @@ export default function ManageInterests() {
                           onPress={() =>
                             handleToggleChannel(result.channelId, result.name)
                           }
-                          className={`px-3.5 py-1.5 rounded-full border ${isFollowed
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            isFollowed ? `Unfollow ${result.name}` : `Follow ${result.name}`
+                          }
+                          hitSlop={4}
+                          className={`min-h-[40px] px-4 py-2 rounded-full border items-center justify-center ${
+                            isFollowed
                               ? "bg-slate-100 border-slate-200"
-                              : "bg-[#0F172A] border-[#0F172A]"
-                            }`}
+                              : "bg-ink border-ink"
+                          }`}
                         >
                           <Text
-                            className={`text-xs font-bold ${isFollowed ? "text-[#64748B]" : "text-white"
-                              }`}
+                            className={`text-xs font-bold ${
+                              isFollowed ? "text-ink-secondary" : "text-white"
+                            }`}
                           >
                             {isFollowed ? "Following" : "Follow"}
                           </Text>
@@ -296,10 +301,10 @@ export default function ManageInterests() {
               {/* Section 3: Currently Following */}
               <View className="mb-4">
                 <View className="flex-row items-center justify-between mb-2 px-0.5">
-                  <Text className="text-base font-extrabold text-[#0F172A] tracking-tight">
+                  <Text className="text-base font-extrabold text-ink tracking-tight">
                     Following
                   </Text>
-                  <Text className="text-xs font-bold text-[#4F46E5]">
+                  <Text className="text-xs font-bold text-brand-indigo">
                     {followedChannels.length}{" "}
                     {followedChannels.length === 1 ? "channel" : "channels"}
                   </Text>
@@ -307,37 +312,34 @@ export default function ManageInterests() {
 
                 {isLoadingChannels ? (
                   <View className="py-4 items-center">
-                    <ActivityIndicator size="small" color="#4F46E5" />
+                    <ActivityIndicator size="small" color={colors.brand.indigo} />
                   </View>
                 ) : channelsError ? (
-                  <View className="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 items-center gap-2">
-                    <Text className="text-xs text-rose-700 text-center">
-                      {channelsError}
-                    </Text>
-                    <View className="w-28">
-                      <Button
-                        label="Retry"
-                        size="sm"
-                        variant="secondary"
-                        onPress={reloadChannels}
-                      />
-                    </View>
-                  </View>
+                  <StatusState
+                    mode="error"
+                    compact
+                    title="Couldn't load channels"
+                    message={channelsError}
+                    actionLabel="Retry"
+                    onAction={reloadChannels}
+                  />
                 ) : followedChannels.length === 0 ? (
-                  <View className="p-5 rounded-3xl bg-white border border-dashed border-slate-200 items-center justify-center">
-                    <Text className="text-xs text-[#64748B] text-center font-medium">
-                      No channels followed yet. Search above to add creators.
-                    </Text>
-                  </View>
+                  <StatusState
+                    mode="empty"
+                    compact
+                    icon={Tv}
+                    title="No channels followed yet"
+                    message="Search above to follow educational YouTube creators."
+                  />
                 ) : (
                   <View className="flex-row flex-wrap gap-2">
                     {followedChannels.map((channel) => (
                       <View
                         key={channel.channel_id}
-                        className="flex-row items-center bg-white border border-slate-200/70 rounded-full pl-3.5 pr-2 py-1.5"
+                        className="flex-row items-center min-h-[38px] bg-card border border-slate-200/70 rounded-full pl-3.5 pr-1.5 py-1"
                       >
                         <Text
-                          className="text-xs font-semibold text-[#0F172A] mr-1.5 max-w-[180px]"
+                          className="text-xs font-semibold text-ink mr-1.5 max-w-[180px]"
                           numberOfLines={1}
                         >
                           {channel.name}
@@ -346,12 +348,12 @@ export default function ManageInterests() {
                           onPress={() =>
                             handleToggleChannel(channel.channel_id, channel.name)
                           }
-                          hitSlop={8}
+                          hitSlop={9}
                           accessibilityRole="button"
                           accessibilityLabel={`Unfollow ${channel.name}`}
-                          className="w-5 h-5 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                          className="w-7 h-7 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                         >
-                          <X size={11} color="#64748B" />
+                          <X size={12} color={colors.ink.secondary} />
                         </Pressable>
                       </View>
                     ))}
@@ -360,14 +362,15 @@ export default function ManageInterests() {
               </View>
             </ScrollView>
 
-            <View className="px-5 py-4 border-t border-slate-200/60 bg-white">
+            <View className="px-5 py-4 border-t border-slate-200/60 bg-card">
               <View className="flex-row items-center justify-between mb-3">
-                <Text className="text-[#64748B] text-xs font-medium">
+                <Text className="text-ink-secondary text-xs font-medium">
                   Selected topics
                 </Text>
                 <Text
-                  className={`text-xs font-bold ${selectedIds.length >= 3 ? "text-emerald-600" : "text-[#4F46E5]"
-                    }`}
+                  className={`text-xs font-bold ${
+                    selectedIds.length >= 3 ? "text-emerald-700" : "text-brand-indigo"
+                  }`}
                 >
                   {selectedIds.length} of 3 minimum
                 </Text>

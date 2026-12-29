@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   Alert,
   TextInput,
   Modal,
@@ -33,8 +32,11 @@ import {
 } from "../src/features/schedule/hooks";
 import { Button } from "../src/components/ui/Button";
 import { Chip } from "../src/components/ui/Chip";
+import { TextField } from "../src/components/ui/TextField";
 import { ScreenHeader } from "../src/components/ui/ScreenHeader";
+import { StatusState } from "../src/components/ui/StatusState";
 import { AuroraBackground } from "../src/components/ui/AuroraBackground";
+import { colors } from "../src/theme/colors";
 
 function formatDateHeader(dateString: string): string {
   const targetDate = parseLocalDate(dateString);
@@ -211,9 +213,9 @@ export default function StudySchedule() {
               onPress={() => setIsModalOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Add manual session"
-              className="flex-row items-center gap-1 px-3.5 py-2 rounded-full bg-[#0F172A] active:bg-slate-800"
+              className="min-h-[44px] flex-row items-center gap-1 px-4 py-2 rounded-full bg-ink active:bg-slate-800"
             >
-              <Plus size={14} color="#FFFFFF" strokeWidth={2.5} />
+              <Plus size={14} color={colors.ink.white} strokeWidth={2.5} />
               <Text className="text-xs font-bold text-white">Add</Text>
             </Pressable>
           }
@@ -228,32 +230,34 @@ export default function StudySchedule() {
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={handleRefresh}
-              tintColor="#0F172A"
+              tintColor={colors.ink.primary}
             />
           }
         >
           {/* AI Study Plan Generator Card */}
-          <View className="bg-white border border-slate-200/60 rounded-3xl p-5 mb-5">
+          <View className="bg-card border border-slate-200/60 rounded-3xl p-5 mb-5">
             <View className="flex-row items-center gap-2 mb-1.5">
               <View className="w-8 h-8 rounded-xl bg-indigo-50 items-center justify-center border border-indigo-100">
-                <Sparkles size={16} color="#4F46E5" strokeWidth={2} />
+                <Sparkles size={16} color={colors.brand.indigo} strokeWidth={2} />
               </View>
-              <Text className="text-sm font-bold text-[#0F172A] tracking-tight">
+              <Text className="text-sm font-bold text-ink tracking-tight">
                 AI Study Plan Generator
               </Text>
             </View>
 
-            <Text className="text-xs text-[#64748B] mb-3 leading-relaxed">
+            <Text className="text-xs text-ink-secondary mb-3 leading-relaxed">
               Generate structured sessions based on your interests and recent activity.
             </Text>
 
             <TextInput
               value={planGoal}
               onChangeText={setPlanGoal}
+              editable={!isGenerating}
               placeholder="Optional goal (e.g. prepare for ML midterm)..."
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.ink.secondary}
+              accessibilityLabel="Optional study plan goal"
               maxLength={500}
-              className="bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-2.5 text-xs text-[#0F172A] font-medium mb-3"
+              className="min-h-[46px] bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-2.5 text-xs text-ink font-medium mb-3"
             />
 
             <View className="flex-row gap-2 mb-4">
@@ -261,15 +265,19 @@ export default function StudySchedule() {
                 <Pressable
                   key={days}
                   onPress={() => setPlanDays(days)}
-                  className={`flex-1 py-2 rounded-xl items-center border ${
+                  disabled={isGenerating}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Plan for ${days} days`}
+                  accessibilityState={{ selected: planDays === days, disabled: isGenerating }}
+                  className={`flex-1 min-h-[44px] py-2 rounded-xl items-center justify-center border ${
                     planDays === days
-                      ? "bg-[#0F172A] border-[#0F172A]"
+                      ? "bg-ink border-ink"
                       : "bg-slate-50 border-slate-200/70"
-                  }`}
+                  } ${isGenerating ? "opacity-60" : ""}`}
                 >
                   <Text
                     className={`text-xs font-bold ${
-                      planDays === days ? "text-white" : "text-[#475569]"
+                      planDays === days ? "text-white" : "text-slate-700"
                     }`}
                   >
                     {days} Days
@@ -292,12 +300,12 @@ export default function StudySchedule() {
 
           {/* Progress Summary */}
           {items.length > 0 ? (
-            <View className="bg-white border border-slate-200/60 rounded-3xl p-4 mb-4">
+            <View className="bg-card border border-slate-200/60 rounded-3xl p-4 mb-4">
               <View className="flex-row items-center justify-between mb-2">
-                <Text className="text-xs font-bold text-[#0F172A]">
+                <Text className="text-xs font-bold text-ink">
                   Overall Progress
                 </Text>
-                <Text className="text-xs font-bold text-emerald-600">
+                <Text className="text-xs font-bold text-emerald-700">
                   {completedCount} of {items.length} ({completionPct}%)
                 </Text>
               </View>
@@ -311,20 +319,25 @@ export default function StudySchedule() {
           ) : null}
 
           {error ? (
-            <View className="bg-rose-50 border border-rose-200 rounded-2xl p-3.5 mb-4">
-              <Text className="text-xs text-rose-700 font-medium">{error}</Text>
-            </View>
+            <StatusState
+              mode="error"
+              compact
+              title="Couldn't load schedule"
+              message={error}
+              actionLabel="Retry"
+              onAction={refresh}
+            />
           ) : null}
 
           {/* Filter Pills */}
           <View className="flex-row items-center justify-between mb-3 px-0.5">
-            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider">
+            <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider">
               Sessions ({filteredItems.length})
             </Text>
           </View>
 
           {items.length > 0 ? (
-            <View className="flex-row gap-2 mb-4">
+            <View className="flex-row flex-wrap gap-2 mb-4">
               {(["all", "upcoming", "completed"] as StatusFilter[]).map((f) => (
                 <Chip
                   key={f}
@@ -344,38 +357,32 @@ export default function StudySchedule() {
           ) : null}
 
           {isLoading ? (
-            <View className="py-12 items-center justify-center">
-              <ActivityIndicator size="large" color="#4F46E5" />
-              <Text className="text-xs text-[#64748B] mt-3 font-medium">
-                Loading your schedule...
-              </Text>
-            </View>
+            <StatusState
+              mode="loading"
+              compact
+              title="Loading your schedule..."
+              message="Fetching your upcoming study sessions."
+            />
           ) : filteredItems.length === 0 ? (
-            <View className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 items-center justify-center my-2">
-              <View className="w-12 h-12 rounded-2xl bg-indigo-50 items-center justify-center mb-3">
-                <Calendar size={24} color="#4F46E5" strokeWidth={1.8} />
-              </View>
-              <Text className="text-sm font-bold text-[#0F172A] mb-1">
-                {items.length === 0
+            <StatusState
+              mode="empty"
+              compact
+              icon={Calendar}
+              title={
+                items.length === 0
                   ? "No sessions scheduled"
-                  : `No ${statusFilter} sessions`}
-              </Text>
-              <Text className="text-xs text-[#64748B] text-center leading-relaxed mb-4">
-                {items.length === 0
+                  : `No ${statusFilter} sessions`
+              }
+              message={
+                items.length === 0
                   ? "Generate an AI plan above or add a manual study session."
-                  : "Switch filters to view your other sessions."}
-              </Text>
-              {items.length === 0 ? (
-                <View className="w-48">
-                  <Button
-                    label="Add Manual Session"
-                    onPress={() => setIsModalOpen(true)}
-                    variant="secondary"
-                    size="sm"
-                  />
-                </View>
-              ) : null}
-            </View>
+                  : "Switch filters to view your other sessions."
+              }
+              actionLabel={items.length === 0 ? "Add Manual Session" : "Show All Sessions"}
+              onAction={() =>
+                items.length === 0 ? setIsModalOpen(true) : setStatusFilter("all")
+              }
+            />
           ) : (
             <View className="gap-5">
               {sortedDates.map((dateKey) => {
@@ -383,11 +390,11 @@ export default function StudySchedule() {
                 return (
                   <View key={dateKey}>
                     <View className="flex-row items-center gap-2 mb-2 px-1">
-                      <Calendar size={13} color="#4F46E5" strokeWidth={2} />
-                      <Text className="text-xs font-extrabold text-[#0F172A] tracking-tight">
+                      <Calendar size={13} color={colors.brand.indigo} strokeWidth={2} />
+                      <Text className="text-xs font-extrabold text-ink tracking-tight">
                         {formatDateHeader(dateKey)}
                       </Text>
-                      <Text className="text-[10px] font-bold text-[#64748B]">
+                      <Text className="text-xs font-bold text-ink-secondary">
                         ({sessionGroup.length})
                       </Text>
                     </View>
@@ -398,23 +405,28 @@ export default function StudySchedule() {
                         return (
                           <View
                             key={item.id}
-                            className={`bg-white border rounded-2xl p-4 flex-row items-start justify-between ${
+                            className={`bg-card border rounded-2xl p-4 flex-row items-start justify-between ${
                               isCompleted
-                                ? "border-slate-100 opacity-65"
+                                ? "border-slate-100 opacity-75"
                                 : "border-slate-200/60"
                             }`}
                           >
                             <Pressable
                               onPress={() => toggle(item.id)}
                               accessibilityRole="checkbox"
+                              accessibilityLabel={
+                                isCompleted
+                                  ? `Mark ${item.title} as not done`
+                                  : `Mark ${item.title} as done`
+                              }
                               accessibilityState={{ checked: isCompleted }}
-                              className="mr-3 mt-0.5"
-                              hitSlop={8}
+                              className="w-10 h-10 -ml-2 -mt-2 mr-1 items-center justify-center"
+                              hitSlop={4}
                             >
                               {isCompleted ? (
-                                <CheckCircle2 size={21} color="#10B981" strokeWidth={2} />
+                                <CheckCircle2 size={22} color="#059669" strokeWidth={2} />
                               ) : (
-                                <Circle size={21} color="#94A3B8" strokeWidth={1.8} />
+                                <Circle size={22} color={colors.ink.secondary} strokeWidth={1.8} />
                               )}
                             </Pressable>
 
@@ -422,8 +434,8 @@ export default function StudySchedule() {
                               <Text
                                 className={`text-sm font-bold tracking-tight ${
                                   isCompleted
-                                    ? "line-through text-[#94A3B8]"
-                                    : "text-[#0F172A]"
+                                    ? "line-through text-ink-secondary"
+                                    : "text-ink"
                                 }`}
                               >
                                 {item.title}
@@ -431,29 +443,29 @@ export default function StudySchedule() {
 
                               <View className="flex-row items-center flex-wrap gap-2 mt-2">
                                 <View className="px-2.5 py-0.5 rounded-full bg-slate-50 border border-slate-200/70">
-                                  <Text className="text-[10px] font-bold text-[#0F172A]">
+                                  <Text className="text-[11px] font-bold text-ink">
                                     {item.topic}
                                   </Text>
                                 </View>
 
                                 <View className="flex-row items-center gap-1">
-                                  <Clock size={11} color="#64748B" />
-                                  <Text className="text-[10px] font-semibold text-[#64748B]">
+                                  <Clock size={11} color={colors.ink.secondary} />
+                                  <Text className="text-[11px] font-semibold text-ink-secondary">
                                     {item.duration_minutes}m
                                   </Text>
                                 </View>
 
                                 {item.source === "ai" ? (
                                   <View className="flex-row items-center gap-1 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
-                                    <Bot size={11} color="#4F46E5" />
-                                    <Text className="text-[10px] font-bold text-indigo-700">
+                                    <Bot size={11} color={colors.brand.indigo} />
+                                    <Text className="text-[11px] font-bold text-indigo-700">
                                       AI Plan
                                     </Text>
                                   </View>
                                 ) : (
                                   <View className="flex-row items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                                    <User size={11} color="#64748B" />
-                                    <Text className="text-[10px] font-bold text-[#64748B]">
+                                    <User size={11} color={colors.ink.secondary} />
+                                    <Text className="text-[11px] font-bold text-ink-secondary">
                                       Manual
                                     </Text>
                                   </View>
@@ -465,10 +477,10 @@ export default function StudySchedule() {
                               onPress={() => handleDeleteSession(item.id, item.title)}
                               accessibilityRole="button"
                               accessibilityLabel={`Delete ${item.title}`}
-                              className="p-1.5 rounded-xl bg-slate-50 border border-slate-100 active:bg-rose-50"
-                              hitSlop={8}
+                              className="w-10 h-10 -mr-1 -mt-1 rounded-xl bg-slate-50 border border-slate-200/60 items-center justify-center active:bg-rose-50"
+                              hitSlop={4}
                             >
-                              <Trash2 size={14} color="#64748B" strokeWidth={1.8} />
+                              <Trash2 size={15} color={colors.ink.secondary} strokeWidth={1.8} />
                             </Pressable>
                           </View>
                         );
@@ -492,57 +504,51 @@ export default function StudySchedule() {
             behavior={Platform.OS === "ios" ? "padding" : undefined}
             className="flex-1 justify-end bg-black/40"
           >
-            <View className="bg-white border-t border-slate-200 rounded-t-3xl p-6 pb-8 max-h-[85%]">
+            <View className="bg-card border-t border-slate-200 rounded-t-3xl p-6 pb-8 max-h-[85%]">
               <ScrollView
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
               >
                 <View className="flex-row items-center justify-between mb-4">
-                  <Text className="text-lg font-extrabold text-[#0F172A] tracking-tight">
+                  <Text className="text-lg font-extrabold text-ink tracking-tight">
                     Add Study Session
                   </Text>
                   <Pressable
                     onPress={() => setIsModalOpen(false)}
-                    className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                    disabled={isSaving}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close add session modal"
+                    className="w-11 h-11 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                   >
-                    <X size={16} color="#0F172A" />
+                    <X size={18} color={colors.ink.primary} />
                   </Pressable>
                 </View>
 
-                <Text className="text-xs text-[#475569] mb-1.5 font-bold">
-                  Session Title
-                </Text>
-                <TextInput
+                <TextField
+                  label="Session Title"
                   value={title}
                   onChangeText={setTitle}
                   placeholder="e.g. Graph Algorithms & Shortest Path"
-                  placeholderTextColor="#94A3B8"
-                  className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-3.5 font-medium"
+                  editable={!isSaving}
                 />
 
-                <Text className="text-xs text-[#475569] mb-1.5 font-bold">
-                  Topic
-                </Text>
-                <TextInput
+                <TextField
+                  label="Topic"
                   value={topic}
                   onChangeText={setTopic}
                   placeholder="e.g. Computer Science"
-                  placeholderTextColor="#94A3B8"
-                  className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-3.5 font-medium"
+                  editable={!isSaving}
                 />
 
-                <Text className="text-xs text-[#475569] mb-1.5 font-bold">
-                  Date (YYYY-MM-DD)
-                </Text>
-                <TextInput
+                <TextField
+                  label="Date (YYYY-MM-DD)"
                   value={scheduledDate}
                   onChangeText={setScheduledDate}
                   placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#94A3B8"
-                  className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 text-sm text-[#0F172A] mb-4 font-medium"
+                  editable={!isSaving}
                 />
 
-                <Text className="text-xs text-[#475569] mb-2 font-bold">
+                <Text className="text-xs text-slate-700 mb-2 font-semibold">
                   Duration (20–90 minutes)
                 </Text>
                 <View className="flex-row gap-2 mb-5">
@@ -550,15 +556,19 @@ export default function StudySchedule() {
                     <Pressable
                       key={mins}
                       onPress={() => setDurationMinutes(mins)}
-                      className={`flex-1 py-2.5 rounded-2xl items-center border ${
+                      disabled={isSaving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${mins} minutes`}
+                      accessibilityState={{ selected: durationMinutes === mins, disabled: isSaving }}
+                      className={`flex-1 min-h-[44px] py-2.5 rounded-2xl items-center justify-center border ${
                         durationMinutes === mins
-                          ? "bg-[#0F172A] border-[#0F172A]"
+                          ? "bg-ink border-ink"
                           : "bg-slate-50 border-slate-200/80"
                       }`}
                     >
                       <Text
                         className={`text-xs font-bold ${
-                          durationMinutes === mins ? "text-white" : "text-[#475569]"
+                          durationMinutes === mins ? "text-white" : "text-slate-700"
                         }`}
                       >
                         {mins}m
@@ -568,7 +578,7 @@ export default function StudySchedule() {
                 </View>
 
                 <Button
-                  label={isSaving ? "Adding..." : "Save Session"}
+                  label={isSaving ? "Saving..." : "Save Session"}
                   onPress={handleAddSession}
                   isLoading={isSaving}
                   variant="primary"

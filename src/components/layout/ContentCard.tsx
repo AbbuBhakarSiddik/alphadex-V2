@@ -15,6 +15,7 @@ import { LikeHeartButton } from "../animations/LikeHeartButton";
 import { AnimatedPressable } from "../animations/AnimatedPressable";
 import { getContentItemUrl, openSafeUrl } from "../../lib/url";
 import { shadows } from "../../theme/shadows";
+import { colors } from "../../theme/colors";
 
 type Props = {
   item: ScoredContentItem;
@@ -135,9 +136,9 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
           ) : (
             <View className="w-full h-full items-center justify-center bg-slate-100">
               {item.source === "youtube" ? (
-                <CirclePlay size={34} color="#94A3B8" strokeWidth={1.5} />
+                <CirclePlay size={34} color={colors.ink.secondary} strokeWidth={1.5} />
               ) : (
-                <Newspaper size={34} color="#94A3B8" strokeWidth={1.5} />
+                <Newspaper size={34} color={colors.ink.secondary} strokeWidth={1.5} />
               )}
             </View>
           )}
@@ -173,7 +174,7 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
 
             <View className="flex-1">
               <Text
-                className="text-[#0F172A] text-[15px] font-bold leading-5 tracking-tight"
+                className="text-ink text-[15px] font-bold leading-5 tracking-tight"
                 numberOfLines={2}
               >
                 {item.title}
@@ -184,7 +185,7 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
                 {rawChannel ? (
                   <>
                     <Text
-                      className="text-[#64748B] text-xs font-medium max-w-[140px]"
+                      className="text-ink-secondary text-xs font-medium max-w-[140px]"
                       numberOfLines={1}
                     >
                       {rawChannel}
@@ -192,7 +193,7 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
                     <Text className="text-slate-300 text-xs">•</Text>
                   </>
                 ) : null}
-                <Text className="text-[#94A3B8] text-xs">
+                <Text className="text-ink-secondary text-xs">
                   {formatRelativeTime(item.published_at)}
                 </Text>
               </View>
@@ -202,16 +203,16 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
               onPress={handleOptions}
               accessibilityRole="button"
               accessibilityLabel="More options"
-              className="p-1.5 rounded-full active:bg-slate-100"
-              hitSlop={10}
+              className="w-9 h-9 rounded-full items-center justify-center active:bg-slate-100"
+              hitSlop={6}
             >
-              <MoreVertical size={16} color="#64748B" />
+              <MoreVertical size={16} color={colors.ink.secondary} />
             </AnimatedPressable>
           </View>
 
           {item.description ? (
             <Text
-              className="text-xs text-[#64748B] leading-4 mt-2.5"
+              className="text-xs text-ink-secondary leading-4 mt-2.5"
               numberOfLines={2}
             >
               {item.description}
@@ -229,7 +230,9 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
             onPress={onSave}
             accessibilityRole="button"
             accessibilityLabel={item.saved ? "Remove bookmark" : "Save item"}
-            className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+            accessibilityState={{ selected: item.saved }}
+            hitSlop={6}
+            className={`min-h-[36px] flex-row items-center gap-1.5 px-3 py-1.5 rounded-full border ${
               item.saved
                 ? "bg-amber-50 border-amber-200"
                 : "bg-slate-50 border-slate-200/70 active:bg-slate-100"
@@ -237,13 +240,13 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
           >
             <Bookmark
               size={14}
-              color={item.saved ? "#D97706" : "#64748B"}
+              color={item.saved ? "#D97706" : colors.ink.secondary}
               fill={item.saved ? "#D97706" : "none"}
               strokeWidth={1.8}
             />
             <Text
               className={`text-xs font-semibold ${
-                item.saved ? "text-amber-800" : "text-[#64748B]"
+                item.saved ? "text-amber-800" : "text-ink-secondary"
               }`}
             >
               {item.saved ? "Saved" : "Save"}
@@ -255,9 +258,10 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
               onPress={() => onAskTutor(item)}
               accessibilityRole="button"
               accessibilityLabel="Ask AI tutor about this item"
-              className="flex-row items-center gap-1 px-2.5 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 active:bg-indigo-100"
+              hitSlop={6}
+              className="min-h-[36px] flex-row items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 active:bg-indigo-100"
             >
-              <Sparkles size={13} color="#4F46E5" strokeWidth={2} />
+              <Sparkles size={13} color={colors.brand.indigo} strokeWidth={2} />
               <Text className="text-xs font-semibold text-indigo-700">Explain</Text>
             </AnimatedPressable>
           ) : null}
@@ -268,19 +272,19 @@ export function ContentCard({ item, onLike, onSave, onAskTutor, onDismiss }: Pro
             onPress={handleOpen}
             accessibilityRole="button"
             accessibilityLabel="Open link"
-            className="w-8 h-8 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
+            className="w-9 h-9 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
             hitSlop={6}
           >
-            <ExternalLink size={14} color="#64748B" strokeWidth={1.8} />
+            <ExternalLink size={14} color={colors.ink.secondary} strokeWidth={1.8} />
           </AnimatedPressable>
           <AnimatedPressable
             onPress={handleShare}
             accessibilityRole="button"
             accessibilityLabel="Share"
-            className="w-8 h-8 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
+            className="w-9 h-9 rounded-full items-center justify-center bg-slate-50 border border-slate-200/70 active:bg-slate-100"
             hitSlop={6}
           >
-            <Share2 size={14} color="#64748B" strokeWidth={1.8} />
+            <Share2 size={14} color={colors.ink.secondary} strokeWidth={1.8} />
           </AnimatedPressable>
         </View>
       </View>

@@ -16,6 +16,7 @@ import { TextField } from "../../src/components/ui/TextField";
 import { Button } from "../../src/components/ui/Button";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { useAuth } from "../../src/features/auth/hooks";
+import { colors } from "../../src/theme/colors";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -130,50 +131,51 @@ export default function Register() {
                 onPress={() => router.back()}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                className="w-10 h-10 rounded-2xl bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
+                className="w-11 h-11 rounded-2xl bg-card border border-slate-200/70 items-center justify-center active:bg-slate-50"
               >
-                <ArrowLeft size={18} color="#0F172A" strokeWidth={2} />
+                <ArrowLeft size={18} color={colors.ink.primary} strokeWidth={2} />
               </Pressable>
 
-              <View className="flex-row items-center gap-2 bg-white/90 border border-slate-200/60 px-3 py-1.5 rounded-full">
+              <View className="flex-row items-center gap-2 bg-card/90 border border-slate-200/60 px-3 py-1.5 rounded-full">
                 <Image
                   source={require("../../assets/logo.png")}
                   style={{ width: 18, height: 18, borderRadius: 5 }}
                   resizeMode="cover"
                 />
-                <Text className="text-[#0F172A] font-bold text-xs tracking-tight">
+                <Text className="text-ink font-bold text-xs tracking-tight">
                   Alphadex
                 </Text>
               </View>
 
-              <View className="w-10" />
+              <View className="w-11" />
             </View>
 
             <View className="my-auto py-2">
               <View className="mb-4">
                 <View className="flex-row items-center gap-1.5 mb-2">
                   <View className="w-5 h-5 rounded-full bg-emerald-50 items-center justify-center">
-                    <UserPlus size={11} color="#10B981" />
+                    <UserPlus size={11} color="#059669" />
                   </View>
-                  <Text className="text-xs font-semibold text-emerald-600 tracking-wide">
+                  <Text className="text-xs font-semibold text-emerald-700 tracking-wide">
                     Step 1 of 2: Get Started
                   </Text>
                 </View>
-                <Text className="text-2xl font-extrabold text-[#0F172A] tracking-tight">
+                <Text className="text-2xl font-extrabold text-ink tracking-tight">
                   Create your learner profile
                 </Text>
-                <Text className="text-xs text-[#64748B] mt-1">
+                <Text className="text-xs text-ink-secondary mt-1">
                   Personalize your daily learning feed and study schedule.
                 </Text>
               </View>
 
-              <View className="bg-white rounded-3xl p-6 border border-slate-200/60">
+              <View className="bg-card rounded-3xl p-6 border border-slate-200/60">
                 <TextField
                   label="Full Name"
                   value={fullName}
                   onChangeText={setFullName}
                   autoComplete="name"
                   placeholder="Alex Morgan"
+                  editable={!isLoading}
                 />
 
                 <TextField
@@ -184,6 +186,7 @@ export default function Register() {
                   autoComplete="email"
                   keyboardType="email-address"
                   placeholder="alex@example.com"
+                  editable={!isLoading}
                 />
 
                 <TextField
@@ -192,6 +195,7 @@ export default function Register() {
                   onChangeText={setPassword}
                   secureTextEntry
                   placeholder="At least 6 characters"
+                  editable={!isLoading}
                 />
 
                 {password.length > 0 && (
@@ -207,15 +211,15 @@ export default function Register() {
                       ))}
                     </View>
                     <View className="flex-row items-center justify-between">
-                      <Text className="text-[11px] text-[#64748B]">
+                      <Text className="text-xs text-ink-secondary">
                         Strength:{" "}
-                        <Text className="font-bold text-[#0F172A]">
+                        <Text className="font-bold text-ink">
                           {strength.label}
                         </Text>
                       </Text>
                       <View className="flex-row items-center gap-1">
-                        <ShieldCheck size={11} color="#10B981" />
-                        <Text className="text-[10px] text-emerald-600 font-medium">
+                        <ShieldCheck size={11} color="#059669" />
+                        <Text className="text-[11px] text-emerald-700 font-medium">
                           Encrypted
                         </Text>
                       </View>
@@ -231,6 +235,7 @@ export default function Register() {
                   placeholder="Re-enter your password"
                   returnKeyType="done"
                   onSubmitEditing={handleSubmit}
+                  editable={!isLoading}
                 />
 
                 <View className="mt-2">
@@ -245,12 +250,12 @@ export default function Register() {
 
               <Pressable
                 onPress={() => router.push("/(auth)/login")}
-                className="mt-6 py-2 self-center"
+                className="mt-5 min-h-[44px] px-4 items-center justify-center self-center"
                 accessibilityRole="button"
               >
-                <Text className="text-[#64748B] text-xs font-medium">
+                <Text className="text-ink-secondary text-xs font-medium">
                   Already have an account?{" "}
-                  <Text className="text-[#0F172A] font-bold">Sign in →</Text>
+                  <Text className="text-ink font-bold">Sign in →</Text>
                 </Text>
               </Pressable>
             </View>

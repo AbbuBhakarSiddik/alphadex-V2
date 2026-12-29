@@ -5,6 +5,7 @@ import type { SearchResult } from "../../features/search/types";
 import { AnimatedPressable } from "../animations/AnimatedPressable";
 import { openSafeUrl } from "../../lib/url";
 import { shadows } from "../../theme/shadows";
+import { colors } from "../../theme/colors";
 
 type Props = { item: SearchResult };
 
@@ -73,23 +74,23 @@ export function SearchResultCard({ item }: Props) {
               </View>
             )}
             {dateLabel ? (
-              <Text className="text-[11px] text-[#94A3B8] font-medium">
+              <Text className="text-[11px] text-ink-secondary font-medium">
                 {dateLabel}
               </Text>
             ) : null}
           </View>
-          <ExternalLink size={14} color="#64748B" />
+          <ExternalLink size={14} color={colors.ink.secondary} />
         </View>
 
         <Text
-          className="text-[#0F172A] text-[15px] font-bold leading-snug tracking-tight mb-1"
+          className="text-ink text-[15px] font-bold leading-snug tracking-tight mb-1"
           numberOfLines={2}
         >
           {item.title}
         </Text>
 
         {item.description ? (
-          <Text className="text-[#64748B] text-xs leading-relaxed" numberOfLines={3}>
+          <Text className="text-ink-secondary text-xs leading-relaxed" numberOfLines={3}>
             {item.description}
           </Text>
         ) : null}

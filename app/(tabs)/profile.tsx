@@ -7,7 +7,6 @@ import {
   Image,
   Pressable,
   Modal,
-  TextInput,
   KeyboardAvoidingView,
   Platform,
 } from "react-native";
@@ -33,10 +32,13 @@ import { useSchedule } from "../../src/features/schedule/hooks";
 import { useStorage } from "../../src/features/storage/hooks";
 import { TOTAL_QUOTA_BYTES } from "../../src/features/storage/api";
 import { Button } from "../../src/components/ui/Button";
+import { TextField } from "../../src/components/ui/TextField";
+import { StatusState } from "../../src/components/ui/StatusState";
 import { ContentCard } from "../../src/components/layout/ContentCard";
 import { BentoCard } from "../../src/components/ui/BentoCard";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
+import { colors } from "../../src/theme/colors";
 import type { ScoredContentItem } from "../../src/features/feed/types";
 
 function formatStorageSize(bytes: number): string {
@@ -176,10 +178,10 @@ export default function Profile() {
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
         {/* Header */}
-        <View className="h-14 flex-row justify-between items-center px-5 border-b border-slate-200/60 bg-[#F9F9FB]/90">
+        <View className="min-h-[60px] flex-row justify-between items-center px-5 border-b border-slate-200/60 bg-canvas/95">
           <View className="flex-row items-center gap-2">
-            <View className="w-2 h-2 rounded-full bg-indigo-600" />
-            <Text className="text-[#0F172A] text-base font-extrabold tracking-tight">
+            <View className="w-2 h-2 rounded-full bg-brand-indigo" />
+            <Text className="text-ink text-base font-extrabold tracking-tight">
               Profile
             </Text>
           </View>
@@ -189,19 +191,17 @@ export default function Profile() {
               onPress={() => setIsBellOpen(true)}
               accessibilityRole="button"
               accessibilityLabel="Upcoming reminders"
-              className="w-8 h-8 rounded-full bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
-              hitSlop={8}
+              className="w-11 h-11 rounded-full bg-card border border-slate-200/70 items-center justify-center"
             >
-              <Bell size={14} color="#475569" strokeWidth={1.9} />
+              <Bell size={16} color={colors.ink.secondary} strokeWidth={1.9} />
             </AnimatedPressable>
             <AnimatedPressable
               onPress={handleOpenEdit}
               accessibilityRole="button"
               accessibilityLabel="Edit profile"
-              className="w-8 h-8 rounded-full bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
-              hitSlop={8}
+              className="w-11 h-11 rounded-full bg-card border border-slate-200/70 items-center justify-center"
             >
-              <Settings size={14} color="#475569" strokeWidth={1.9} />
+              <Settings size={16} color={colors.ink.secondary} strokeWidth={1.9} />
             </AnimatedPressable>
           </View>
         </View>
@@ -214,7 +214,7 @@ export default function Profile() {
           {/* Hero Profile Bento Tile */}
           <View className="px-4 mt-4 mb-4">
             <BentoCard variant="lavender" className="p-6 items-center">
-              <View className="w-20 h-20 rounded-3xl bg-white border-2 border-white items-center justify-center mb-3 overflow-hidden">
+              <View className="w-20 h-20 rounded-3xl bg-card border-2 border-white items-center justify-center mb-3 overflow-hidden">
                 {profile?.avatar_url ? (
                   <Image
                     source={{ uri: profile.avatar_url }}
@@ -222,20 +222,20 @@ export default function Profile() {
                     resizeMode="cover"
                   />
                 ) : (
-                  <Text className="text-indigo-600 text-2xl font-black">
+                  <Text className="text-brand-indigo text-2xl font-black">
                     {initials}
                   </Text>
                 )}
               </View>
-              <Text className="text-xl font-extrabold text-[#0F172A] tracking-tight">
+              <Text className="text-xl font-extrabold text-ink tracking-tight text-center">
                 {displayName}
               </Text>
-              <Text className="text-[#64748B] text-xs font-medium mt-0.5">
+              <Text className="text-ink-secondary text-xs font-medium mt-0.5">
                 {session?.user?.email}
               </Text>
 
-              <View className="mt-3 flex-row items-center gap-1.5 bg-white/90 border border-slate-200/60 px-3 py-1 rounded-full">
-                <ShieldCheck size={12} color="#4F46E5" />
+              <View className="mt-3 flex-row items-center gap-1.5 bg-card/90 border border-slate-200/60 px-3 py-1 rounded-full">
+                <ShieldCheck size={12} color={colors.brand.indigo} />
                 <Text className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">
                   {isAdmin ? "Administrator" : "Alphadex Learner"}
                 </Text>
@@ -245,28 +245,28 @@ export default function Profile() {
 
           {/* Real Stats Row */}
           <View className="px-4 mb-5">
-            <View className="bg-white rounded-3xl p-4 border border-slate-200/60 flex-row items-center">
+            <View className="bg-card rounded-3xl p-4 border border-slate-200/60 flex-row items-center">
               <View className="flex-1 items-center border-r border-slate-100">
-                <Text className="text-xl font-extrabold text-[#0F172A]">
+                <Text className="text-xl font-extrabold text-ink">
                   {savedItemsCount}
                 </Text>
-                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                <Text className="text-[10px] font-bold text-ink-secondary uppercase tracking-wider mt-0.5">
                   Saved
                 </Text>
               </View>
               <View className="flex-1 items-center border-r border-slate-100">
-                <Text className="text-xl font-extrabold text-[#0F172A]">
+                <Text className="text-xl font-extrabold text-ink">
                   {likedItemsCount}
                 </Text>
-                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                <Text className="text-[10px] font-bold text-ink-secondary uppercase tracking-wider mt-0.5">
                   Liked
                 </Text>
               </View>
               <View className="flex-1 items-center">
-                <Text className="text-xl font-extrabold text-[#0F172A]">
+                <Text className="text-xl font-extrabold text-ink">
                   {completedCount}
                 </Text>
-                <Text className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider mt-0.5">
+                <Text className="text-[10px] font-bold text-ink-secondary uppercase tracking-wider mt-0.5">
                   Sessions Done
                 </Text>
               </View>
@@ -275,7 +275,7 @@ export default function Profile() {
 
           {/* Learner Hub */}
           <View className="px-4 mb-5">
-            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+            <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider mb-2.5 px-1">
               Learner Hub
             </Text>
 
@@ -283,25 +283,27 @@ export default function Profile() {
               {/* Curated Topics */}
               <Pressable
                 onPress={() => router.push("/manage-interests")}
-                className="bg-white border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
+                accessibilityRole="button"
+                accessibilityLabel="Manage curated topics and channels"
+                className="bg-card border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
                     <View className="w-10 h-10 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mr-3">
-                      <SlidersHorizontal size={18} color="#4F46E5" strokeWidth={2} />
+                      <SlidersHorizontal size={18} color={colors.brand.indigo} strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-[#0F172A]">
+                      <Text className="text-sm font-bold text-ink">
                         Curated Topics & Channels
                       </Text>
-                      <Text className="text-xs text-[#64748B] mt-0.5">
+                      <Text className="text-xs text-ink-secondary mt-0.5">
                         {isLoadingTopics
                           ? "Loading topics..."
                           : `${topics.length} topic${topics.length === 1 ? "" : "s"} active`}
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#94A3B8" />
+                  <ChevronRight size={18} color={colors.ink.secondary} />
                 </View>
 
                 {topics.length > 0 ? (
@@ -311,7 +313,7 @@ export default function Profile() {
                         key={topic}
                         className="px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200/70"
                       >
-                        <Text className="text-[11px] font-semibold text-[#0F172A]">
+                        <Text className="text-[11px] font-semibold text-ink">
                           {getTopicDisplayName(topic)}
                         </Text>
                       </View>
@@ -330,54 +332,58 @@ export default function Profile() {
               {/* Study Schedule */}
               <Pressable
                 onPress={() => router.push("/study-schedule")}
-                className="bg-white border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
+                accessibilityRole="button"
+                accessibilityLabel="Open study schedule"
+                className="bg-card border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
               >
                 <View className="flex-row items-center justify-between">
                   <View className="flex-row items-center flex-1 mr-2">
                     <View className="w-10 h-10 rounded-2xl bg-emerald-50 border border-emerald-100 items-center justify-center mr-3">
-                      <CalendarDays size={18} color="#10B981" strokeWidth={2} />
+                      <CalendarDays size={18} color="#059669" strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-[#0F172A]">
+                      <Text className="text-sm font-bold text-ink">
                         Study Schedule
                       </Text>
-                      <Text className="text-xs text-[#64748B] mt-0.5">
+                      <Text className="text-xs text-ink-secondary mt-0.5">
                         {upcomingThisWeekCount > 0
                           ? `${upcomingThisWeekCount} session${upcomingThisWeekCount === 1 ? "" : "s"} upcoming this week`
                           : "No sessions planned this week"}
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#94A3B8" />
+                  <ChevronRight size={18} color={colors.ink.secondary} />
                 </View>
               </Pressable>
 
               {/* Cloud Storage */}
               <Pressable
                 onPress={() => router.push("/my-storage")}
-                className="bg-white border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
+                accessibilityRole="button"
+                accessibilityLabel="Open cloud storage"
+                className="bg-card border border-slate-200/60 rounded-3xl p-4 active:bg-slate-50"
               >
                 <View className="flex-row items-center justify-between mb-2">
                   <View className="flex-row items-center flex-1 mr-2">
                     <View className="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-100 items-center justify-center mr-3">
-                      <HardDrive size={18} color="#F59E0B" strokeWidth={2} />
+                      <HardDrive size={18} color="#D97706" strokeWidth={2} />
                     </View>
                     <View className="flex-1">
-                      <Text className="text-sm font-bold text-[#0F172A]">
+                      <Text className="text-sm font-bold text-ink">
                         Cloud Storage
                       </Text>
-                      <Text className="text-xs font-semibold text-[#64748B] mt-0.5">
+                      <Text className="text-xs font-semibold text-ink-secondary mt-0.5">
                         {formatStorageSize(totalUsedBytes)} of 5.0 GB used
                       </Text>
                     </View>
                   </View>
-                  <ChevronRight size={18} color="#94A3B8" />
+                  <ChevronRight size={18} color={colors.ink.secondary} />
                 </View>
 
                 <View className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
                   {storagePercent > 0 ? (
                     <View
-                      className="h-full rounded-full bg-[#4F46E5]"
+                      className="h-full rounded-full bg-brand-indigo"
                       style={{ width: `${Math.max(storagePercent, 1.5)}%` }}
                     />
                   ) : null}
@@ -388,19 +394,18 @@ export default function Profile() {
 
           {/* Saved Content */}
           <View className="px-4 mb-6">
-            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+            <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider mb-2.5 px-1">
               Saved Library ({savedItemsCount})
             </Text>
 
             {savedItems.length === 0 ? (
-              <View className="bg-white border border-slate-200/60 rounded-3xl p-6 items-center justify-center">
-                <View className="mb-2">
-                  <Bookmark size={22} color="#94A3B8" strokeWidth={1.6} />
-                </View>
-                <Text className="text-[#64748B] text-xs font-medium">
-                  Bookmark items from your feed to find them here.
-                </Text>
-              </View>
+              <StatusState
+                mode="empty"
+                compact
+                icon={Bookmark}
+                title="No saved items yet"
+                message="Bookmark videos or articles from your feed to find them here."
+              />
             ) : (
               <View>
                 {savedItems.slice(0, 5).map((item) => (
@@ -430,8 +435,9 @@ export default function Profile() {
               source={require("../../assets/logo.png")}
               style={{ width: 28, height: 28, borderRadius: 7, marginBottom: 6 }}
               resizeMode="cover"
+              accessibilityLabel="Alphadex logo"
             />
-            <Text className="text-[#94A3B8] text-xs font-semibold">
+            <Text className="text-ink-secondary text-xs font-semibold">
               Alphadex v2
             </Text>
           </View>
@@ -448,36 +454,40 @@ export default function Profile() {
             behavior={Platform.OS === "ios" ? "padding" : undefined}
             className="flex-1 justify-end bg-black/40"
           >
-            <View className="bg-white rounded-t-3xl p-6 pb-8 border-t border-slate-200">
+            <View className="bg-card rounded-t-3xl p-6 pb-8 border-t border-slate-200">
               <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-lg font-extrabold text-[#0F172A]">
+                <Text className="text-lg font-extrabold text-ink">
                   Edit Profile
                 </Text>
                 <Pressable
                   onPress={() => setIsEditOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center"
+                  disabled={isSavingProfile}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close edit profile"
+                  className="w-11 h-11 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                 >
-                  <X size={16} color="#0F172A" />
+                  <X size={18} color={colors.ink.primary} />
                 </Pressable>
               </View>
 
-              <Text className="text-xs font-bold text-[#475569] mb-1.5">
-                Display Name
-              </Text>
-              <TextInput
+              <TextField
+                label="Display Name"
                 value={editName}
                 onChangeText={setEditName}
                 placeholder="Your full name"
-                placeholderTextColor="#94A3B8"
-                className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 text-sm text-[#0F172A] font-medium mb-5"
+                editable={!isSavingProfile}
+                returnKeyType="done"
+                onSubmitEditing={handleSaveProfile}
               />
 
-              <Button
-                label="Save Name"
-                onPress={handleSaveProfile}
-                isLoading={isSavingProfile}
-                variant="primary"
-              />
+              <View className="mt-1">
+                <Button
+                  label="Save Name"
+                  onPress={handleSaveProfile}
+                  isLoading={isSavingProfile}
+                  variant="primary"
+                />
+              </View>
             </View>
           </KeyboardAvoidingView>
         </Modal>
@@ -490,40 +500,47 @@ export default function Profile() {
           onRequestClose={() => setIsBellOpen(false)}
         >
           <View className="flex-1 justify-end bg-black/40">
-            <View className="bg-white rounded-t-3xl p-6 pb-8 border-t border-slate-200 max-h-[70%]">
+            <View className="bg-card rounded-t-3xl p-6 pb-8 border-t border-slate-200 max-h-[75%]">
               <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-lg font-extrabold text-[#0F172A]">
+                <Text className="text-lg font-extrabold text-ink">
                   Upcoming Sessions
                 </Text>
                 <Pressable
                   onPress={() => setIsBellOpen(false)}
-                  className="w-8 h-8 rounded-full bg-slate-100 items-center justify-center"
+                  accessibilityRole="button"
+                  accessibilityLabel="Close upcoming sessions"
+                  className="w-11 h-11 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
                 >
-                  <X size={16} color="#0F172A" />
+                  <X size={18} color={colors.ink.primary} />
                 </Pressable>
               </View>
 
-              {upcomingSessions.length === 0 ? (
-                <Text className="text-xs text-[#64748B] text-center py-6">
-                  You're all caught up — no pending study sessions.
-                </Text>
-              ) : (
-                <View className="gap-2.5 mb-5">
-                  {upcomingSessions.map((s) => (
-                    <View
-                      key={s.id}
-                      className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5"
-                    >
-                      <Text className="text-sm font-bold text-[#0F172A]">
-                        {s.title}
-                      </Text>
-                      <Text className="text-[11px] text-[#64748B] mt-0.5">
-                        {s.topic} • {s.scheduled_date} • {s.duration_minutes}m
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              )}
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                className="mb-4"
+              >
+                {upcomingSessions.length === 0 ? (
+                  <Text className="text-xs text-ink-secondary text-center py-6">
+                    You're all caught up — no pending study sessions.
+                  </Text>
+                ) : (
+                  <View className="gap-2.5">
+                    {upcomingSessions.map((s) => (
+                      <View
+                        key={s.id}
+                        className="bg-slate-50 border border-slate-200/70 rounded-2xl p-3.5"
+                      >
+                        <Text className="text-sm font-bold text-ink">
+                          {s.title}
+                        </Text>
+                        <Text className="text-xs text-ink-secondary mt-0.5">
+                          {s.topic} • {s.scheduled_date} • {s.duration_minutes}m
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </ScrollView>
 
               <Button
                 label="Open Study Schedule"

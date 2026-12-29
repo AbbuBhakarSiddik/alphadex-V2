@@ -23,13 +23,12 @@ import {
   ExternalLink,
   RefreshCw,
   Users,
-  AlertCircle,
   X,
 } from "lucide-react-native";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
-import { BentoCard } from "../../src/components/ui/BentoCard";
-import { Button } from "../../src/components/ui/Button";
+import { StatusState } from "../../src/components/ui/StatusState";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
+import { colors } from "../../src/theme/colors";
 import { useAuth } from "../../src/features/auth/hooks";
 import { useChat } from "../../src/features/chat/hooks";
 import {
@@ -58,10 +57,12 @@ function AttachmentView({
   attachmentUrl,
   attachmentType,
   isMe,
+  hasText,
 }: {
   attachmentUrl: string;
   attachmentType: "image" | "pdf" | null;
   isMe: boolean;
+  hasText: boolean;
 }) {
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [isLoadingUrl, setIsLoadingUrl] = useState<boolean>(false);
@@ -101,22 +102,28 @@ function AttachmentView({
     return (
       <Pressable
         onPress={handleOpenAttachment}
-        className="mt-2 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/60"
+        accessibilityRole="button"
+        accessibilityLabel={loadFailed ? "Retry loading image attachment" : "View image attachment"}
+        className={`${hasText ? "mt-2" : ""} rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/60`}
+        style={{ width: 224, maxWidth: "100%" }}
       >
         {signedUrl ? (
           <Image
             source={{ uri: signedUrl }}
-            className="w-56 h-40 rounded-2xl"
+            style={{ width: 224, height: 128, borderRadius: 16 }}
             resizeMode="cover"
           />
         ) : (
-          <View className="w-56 h-40 items-center justify-center bg-slate-100 rounded-2xl">
+          <View
+            style={{ width: 224, height: 128 }}
+            className="items-center justify-center bg-slate-100 rounded-2xl"
+          >
             {isLoadingUrl ? (
-              <ActivityIndicator size="small" color="#4F46E5" />
+              <ActivityIndicator size="small" color={colors.brand.indigo} />
             ) : (
               <View className="items-center px-3">
-                <ImageIcon size={24} color="#94A3B8" strokeWidth={1.6} />
-                <Text className="text-xs text-[#64748B] mt-1 text-center">
+                <ImageIcon size={24} color={colors.ink.secondary} strokeWidth={1.6} />
+                <Text className="text-xs text-ink-secondary mt-1 text-center font-medium">
                   {loadFailed ? "Tap to retry loading image" : "Tap to view image"}
                 </Text>
               </View>
@@ -131,35 +138,47 @@ function AttachmentView({
     return (
       <Pressable
         onPress={handleOpenAttachment}
-        className={`mt-2 flex-row items-center gap-3 p-3 rounded-2xl border ${
+        accessibilityRole="button"
+        accessibilityLabel="Open PDF attachment"
+        style={{ width: 228, maxWidth: "100%" }}
+        className={`${hasText ? "mt-2" : ""} min-h-[54px] flex-row items-center gap-3 px-3 py-2.5 rounded-2xl border ${
           isMe
             ? "bg-slate-800 border-slate-700"
             : "bg-indigo-50/70 border-indigo-100"
         }`}
       >
-        <FileText size={16} color={isMe ? "#FFFFFF" : "#4F46E5"} strokeWidth={1.8} />
-        <View className="flex-1">
+        <View
+          className={`w-9 h-9 rounded-xl items-center justify-center flex-shrink-0 ${
+            isMe ? "bg-slate-700" : "bg-card border border-indigo-100"
+          }`}
+        >
+          <FileText size={17} color={isMe ? colors.ink.white : colors.brand.indigo} strokeWidth={1.9} />
+        </View>
+        <View className="flex-1 min-w-0">
           <Text
-            className={`text-xs font-semibold ${
-              isMe ? "text-white" : "text-[#0F172A]"
+            className={`text-xs font-bold ${
+              isMe ? "text-white" : "text-ink"
             }`}
             numberOfLines={1}
           >
             PDF Attachment
           </Text>
           <Text
-            className={`text-[10px] ${
-              isMe ? "text-slate-300" : "text-[#64748B]"
+            className={`text-[11px] mt-0.5 ${
+              isMe ? "text-slate-300" : "text-ink-secondary"
             }`}
+            numberOfLines={1}
           >
             Tap to view document
           </Text>
         </View>
-        <ExternalLink
-          size={14}
-          color={isMe ? "#FFFFFF" : "#4F46E5"}
-          strokeWidth={1.8}
-        />
+        <View className="flex-shrink-0">
+          <ExternalLink
+            size={15}
+            color={isMe ? colors.ink.white : colors.brand.indigo}
+            strokeWidth={1.9}
+          />
+        </View>
       </Pressable>
     );
   }
@@ -174,19 +193,55 @@ export default function GlobalChat() {
   const listRef = useRef<FlashListRef<ChatMessage> | null>(null);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(0);
+  const baseHeightRef = useRef(0);
 
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
     const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
 
-    const showSub = Keyboard.addListener(showEvent, () => setIsKeyboardVisible(true));
-    const hideSub = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setIsKeyboardVisible(true);
+      setKeyboardHeight(e.endCoordinates?.height ?? 0);
+      setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 120);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setIsKeyboardVisible(false);
+      setKeyboardHeight(0);
+    });
 
     return () => {
       showSub.remove();
       hideSub.remove();
     };
   }, []);
+
+  const handleContainerLayout = useCallback(
+    (e: { nativeEvent: { layout: { height: number } } }) => {
+      const h = e.nativeEvent.layout.height;
+      setContainerHeight(h);
+      if (!isKeyboardVisible && h > 0) {
+        baseHeightRef.current = h;
+      }
+    },
+    [isKeyboardVisible]
+  );
+
+  // On Android edge-to-edge, the window may NOT shrink when the keyboard opens;
+  // subtract any actual container shrink so adjustResize devices never double-pad.
+  const androidKeyboardInset = useMemo(() => {
+    if (Platform.OS !== "android" || !isKeyboardVisible || keyboardHeight <= 0) {
+      return 0;
+    }
+    const shrunkBy =
+      baseHeightRef.current > 0 && containerHeight > 0
+        ? Math.max(0, baseHeightRef.current - containerHeight)
+        : 0;
+    return Math.max(0, keyboardHeight - shrunkBy);
+  }, [isKeyboardVisible, keyboardHeight, containerHeight]);
 
   const [roomId, setRoomId] = useState<string>("");
   const [roomError, setRoomError] = useState<string | null>(null);
@@ -399,22 +454,24 @@ export default function GlobalChat() {
 
         <View className={`max-w-[78%] ${isMe ? "items-end" : "items-start"}`}>
           {!isMe ? (
-            <Text className="text-[10px] font-bold text-[#64748B] mb-1 ml-1">
+            <Text className="text-[11px] font-bold text-ink-secondary mb-1 ml-1">
               {item.sender_name || "Anonymous Learner"}
             </Text>
           ) : null}
 
           <View
-            className={`px-4 py-3 rounded-2xl ${
+            className={`${
+              item.attachment_url && !item.text ? "p-2" : "px-4 py-3"
+            } rounded-2xl ${
               isMe
-                ? "bg-[#0F172A] rounded-br-sm"
-                : "bg-white rounded-bl-sm border border-slate-200/70"
+                ? "bg-ink rounded-br-sm"
+                : "bg-card rounded-bl-sm border border-slate-200/70"
             }`}
           >
             {item.text ? (
               <Text
                 className={`text-sm leading-5 ${
-                  isMe ? "text-white font-medium" : "text-[#0F172A]"
+                  isMe ? "text-white font-medium" : "text-ink"
                 }`}
               >
                 {item.text}
@@ -426,12 +483,13 @@ export default function GlobalChat() {
                 attachmentUrl={item.attachment_url}
                 attachmentType={item.attachment_type}
                 isMe={isMe}
+                hasText={Boolean(item.text)}
               />
             ) : null}
           </View>
 
           <Text
-            className={`text-[10px] text-[#94A3B8] mt-1 font-medium ${
+            className={`text-[11px] text-ink-secondary mt-1 font-medium ${
               isMe ? "mr-1 text-right" : "ml-1 text-left"
             }`}
           >
@@ -443,24 +501,28 @@ export default function GlobalChat() {
   };
 
   const bottomInset = insets.bottom > 0 ? insets.bottom : 8;
-  const composerBottomPadding = isKeyboardVisible ? 8 : bottomInset + 58;
+  const composerBottomPadding = isKeyboardVisible
+    ? Platform.OS === "android"
+      ? androidKeyboardInset + 8
+      : 8
+    : bottomInset + 58;
 
   return (
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
         {/* Header */}
-        <View className="h-14 border-b border-slate-200/60 px-5 flex-row items-center justify-between bg-[#F9F9FB]/90">
+        <View className="min-h-[60px] border-b border-slate-200/60 px-4 py-2 flex-row items-center justify-between bg-canvas/95">
           <View className="flex-row items-center gap-2.5">
-            <View className="w-8 h-8 rounded-xl bg-white border border-slate-200/70 items-center justify-center">
-              <MessageCircle size={16} color="#4F46E5" strokeWidth={2} />
+            <View className="w-9 h-9 rounded-xl bg-card border border-slate-200/70 items-center justify-center">
+              <MessageCircle size={17} color={colors.brand.indigo} strokeWidth={2} />
             </View>
             <View>
-              <Text className="text-sm font-extrabold text-[#0F172A] tracking-tight">
+              <Text className="text-sm font-extrabold text-ink tracking-tight">
                 Community Chat
               </Text>
               <View className="flex-row items-center gap-1.5">
                 <View className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <Text className="text-[10px] text-emerald-600 font-bold tracking-wide">
+                <Text className="text-[11px] text-emerald-700 font-bold tracking-wide">
                   AI Moderation Active
                 </Text>
               </View>
@@ -471,53 +533,41 @@ export default function GlobalChat() {
             onPress={() => handleRefresh()}
             accessibilityRole="button"
             accessibilityLabel="Refresh messages"
-            className="w-8 h-8 rounded-full bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
+            className="w-11 h-11 rounded-full bg-card border border-slate-200/70 items-center justify-center"
           >
-            <RefreshCw size={13} color="#64748B" strokeWidth={1.9} />
+            <RefreshCw size={15} color={colors.ink.secondary} strokeWidth={1.9} />
           </AnimatedPressable>
         </View>
 
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
+          onLayout={handleContainerLayout}
           className="flex-1"
         >
           {combinedLoading && messages.length === 0 ? (
-            <View className="flex-1 items-center justify-center">
-              <ActivityIndicator size="large" color="#4F46E5" />
-              <Text className="text-[#64748B] text-xs font-medium mt-3">
-                Loading community stream...
-              </Text>
-            </View>
+            <StatusState
+              mode="loading"
+              title="Loading community stream..."
+              message="Connecting to the global study room."
+            />
           ) : combinedError && messages.length === 0 ? (
             <View className="flex-1 items-center justify-center px-6">
-              <View className="w-full max-w-[320px] bg-rose-50 border border-rose-200/80 rounded-3xl p-6 items-center">
-                <View className="w-11 h-11 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
-                  <AlertCircle size={22} color="#E11D48" strokeWidth={2} />
-                </View>
-                <Text className="text-[#0F172A] text-sm font-bold mb-1">
-                  Couldn't load chat
-                </Text>
-                <Text className="text-rose-700 text-xs text-center mb-4 leading-relaxed">
-                  {combinedError}
-                </Text>
-                <View className="w-36">
-                  <Button label="Retry" size="sm" onPress={handleRefresh} />
-                </View>
-              </View>
+              <StatusState
+                mode="error"
+                title="Couldn't load chat"
+                message={combinedError}
+                actionLabel="Retry"
+                onAction={handleRefresh}
+              />
             </View>
           ) : messages.length === 0 ? (
-            <View className="flex-1 items-center justify-center px-8">
-              <BentoCard variant="rose" className="p-6 items-center w-full max-w-[340px]">
-                <View className="w-12 h-12 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
-                  <Users size={22} color="#E11D48" strokeWidth={2} />
-                </View>
-                <Text className="text-base font-extrabold text-[#0F172A] text-center tracking-tight">
-                  Start the conversation
-                </Text>
-                <Text className="text-xs text-[#64748B] text-center mt-1 leading-relaxed">
-                  Share questions, notes, images, or PDFs (max 3 MB) with fellow learners.
-                </Text>
-              </BentoCard>
+            <View className="flex-1 items-center justify-center px-6">
+              <StatusState
+                mode="empty"
+                icon={Users}
+                title="Start the conversation"
+                message="Share questions, notes, images, or readable PDFs (max 3 MB) with fellow learners."
+              />
             </View>
           ) : (
             <View className="flex-1 px-4 pt-4">
@@ -532,12 +582,14 @@ export default function GlobalChat() {
                       <Pressable
                         onPress={loadMore}
                         disabled={isLoadingMore}
-                        className="px-4 py-1.5 rounded-full bg-white border border-slate-200/80 active:bg-slate-50 flex-row items-center gap-2"
+                        accessibilityRole="button"
+                        accessibilityLabel="Load older messages"
+                        className="min-h-[44px] px-5 py-2 rounded-full bg-card border border-slate-200/80 active:bg-slate-50 flex-row items-center justify-center gap-2"
                       >
                         {isLoadingMore ? (
-                          <ActivityIndicator size="small" color="#4F46E5" />
+                          <ActivityIndicator size="small" color={colors.brand.indigo} />
                         ) : (
-                          <Text className="text-xs font-semibold text-[#475569]">
+                          <Text className="text-xs font-semibold text-slate-700">
                             Load older messages
                           </Text>
                         )}
@@ -551,9 +603,24 @@ export default function GlobalChat() {
             </View>
           )}
 
+          {/* Sending Progress Banner */}
+          {isSending ? (
+            <View
+              className="bg-indigo-50 border-t border-indigo-100 px-4 py-2 flex-row items-center gap-2"
+              accessibilityLiveRegion="polite"
+            >
+              <ActivityIndicator size="small" color={colors.brand.indigo} />
+              <Text className="text-xs font-semibold text-indigo-800">
+                {selectedFile
+                  ? "Uploading and checking attachment for safety..."
+                  : "Checking message with AI moderation..."}
+              </Text>
+            </View>
+          ) : null}
+
           {/* Selected Attachment Preview Banner */}
           {selectedFile ? (
-            <View className="bg-white border-t border-slate-200/60 px-4 py-2.5 flex-row items-center justify-between">
+            <View className="bg-card border-t border-slate-200/60 px-4 py-2.5 flex-row items-center justify-between">
               <View className="flex-row items-center gap-2.5 flex-1 mr-2">
                 {selectedFile.type === "image" ? (
                   <Image
@@ -563,25 +630,27 @@ export default function GlobalChat() {
                   />
                 ) : (
                   <View className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
-                    <FileText size={16} color="#4F46E5" strokeWidth={1.9} />
+                    <FileText size={16} color={colors.brand.indigo} strokeWidth={1.9} />
                   </View>
                 )}
                 <View className="flex-1">
-                  <Text className="text-xs font-bold text-[#0F172A]" numberOfLines={1}>
+                  <Text className="text-xs font-bold text-ink" numberOfLines={1}>
                     {selectedFile.name}
                   </Text>
-                  <Text className="text-[10px] text-[#64748B]">
-                    Ready to send (moderated)
+                  <Text className="text-[11px] text-ink-secondary">
+                    Ready to send (checked before posting)
                   </Text>
                 </View>
               </View>
               <Pressable
                 onPress={() => setSelectedFile(null)}
                 disabled={isSending}
-                hitSlop={8}
-                className="w-7 h-7 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                accessibilityRole="button"
+                accessibilityLabel="Remove attachment"
+                hitSlop={6}
+                className="w-9 h-9 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
               >
-                <X size={14} color="#64748B" />
+                <X size={15} color={colors.ink.secondary} />
               </Pressable>
             </View>
           ) : null}
@@ -589,16 +658,16 @@ export default function GlobalChat() {
           {/* Composer */}
           <View
             style={{ paddingBottom: composerBottomPadding }}
-            className="border-t border-slate-200/60 bg-white/95 px-4 pt-3 flex-row items-end gap-2"
+            className="border-t border-slate-200/60 bg-card/95 px-3 pt-3 flex-row items-end gap-2"
           >
             <Pressable
               onPress={handlePickImage}
               disabled={isSending}
               accessibilityRole="button"
               accessibilityLabel="Attach image"
-              className="w-10 h-10 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
+              className="w-11 h-11 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
             >
-              <ImageIcon size={17} color="#64748B" strokeWidth={1.8} />
+              <ImageIcon size={18} color={colors.ink.secondary} strokeWidth={1.8} />
             </Pressable>
 
             <Pressable
@@ -606,9 +675,9 @@ export default function GlobalChat() {
               disabled={isSending}
               accessibilityRole="button"
               accessibilityLabel="Attach PDF"
-              className="w-10 h-10 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
+              className="w-11 h-11 rounded-2xl bg-slate-50 items-center justify-center border border-slate-200/80 active:bg-slate-100"
             >
-              <FileText size={17} color="#64748B" strokeWidth={1.8} />
+              <FileText size={18} color={colors.ink.secondary} strokeWidth={1.8} />
             </Pressable>
 
             <TextInput
@@ -617,11 +686,12 @@ export default function GlobalChat() {
               placeholder={
                 selectedFile ? "Add an optional caption..." : "Share with peers..."
               }
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.ink.secondary}
+              accessibilityLabel="Community chat message"
               multiline
               maxLength={2000}
               style={{ maxHeight: 100 }}
-              className="flex-1 bg-slate-50 rounded-2xl px-4 py-2.5 text-sm text-[#0F172A] border border-slate-200/80 font-medium"
+              className="flex-1 min-h-[44px] bg-slate-50 rounded-2xl px-4 py-2.5 text-sm text-ink border border-slate-200/80 font-medium"
               editable={!isSending}
             />
 
@@ -630,18 +700,22 @@ export default function GlobalChat() {
               disabled={isSending || !roomId || (!inputText.trim() && !selectedFile)}
               accessibilityRole="button"
               accessibilityLabel="Send message"
-              className={`w-10 h-10 rounded-2xl items-center justify-center active:opacity-80 ${
+              accessibilityState={{
+                disabled: isSending || !roomId || (!inputText.trim() && !selectedFile),
+                busy: isSending,
+              }}
+              className={`w-11 h-11 rounded-2xl items-center justify-center active:opacity-80 ${
                 roomId && (inputText.trim() || selectedFile) && !isSending
-                  ? "bg-[#0F172A]"
-                  : "bg-slate-200 opacity-60"
+                  ? "bg-ink"
+                  : "bg-slate-200 opacity-70"
               }`}
             >
               {isSending ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
+                <ActivityIndicator size="small" color={colors.ink.white} />
               ) : (
                 <SendHorizontal
-                  size={16}
-                  color={inputText.trim() || selectedFile ? "#FFFFFF" : "#94A3B8"}
+                  size={17}
+                  color={inputText.trim() || selectedFile ? colors.ink.white : colors.ink.secondary}
                   strokeWidth={2}
                 />
               )}

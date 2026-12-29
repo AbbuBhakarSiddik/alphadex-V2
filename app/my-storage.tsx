@@ -32,7 +32,9 @@ import {
 import { Button } from "../src/components/ui/Button";
 import { Chip } from "../src/components/ui/Chip";
 import { ScreenHeader } from "../src/components/ui/ScreenHeader";
+import { StatusState } from "../src/components/ui/StatusState";
 import { AuroraBackground } from "../src/components/ui/AuroraBackground";
+import { colors } from "../src/theme/colors";
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
@@ -195,17 +197,17 @@ export default function MyStorage() {
           }
         >
           {/* Storage Usage Card */}
-          <View className="bg-white border border-slate-200/60 rounded-3xl p-5 mb-5">
+          <View className="bg-card border border-slate-200/60 rounded-3xl p-5 mb-5">
             <View className="flex-row items-center justify-between mb-2">
               <View className="flex-row items-center gap-2">
                 <View className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
-                  <HardDrive size={16} color="#4F46E5" strokeWidth={2} />
+                  <HardDrive size={16} color={colors.brand.indigo} strokeWidth={2} />
                 </View>
-                <Text className="text-sm font-bold text-[#0F172A] tracking-tight">
+                <Text className="text-sm font-bold text-ink tracking-tight">
                   Storage Usage
                 </Text>
               </View>
-              <Text className="text-xs font-bold text-[#0F172A]">
+              <Text className="text-xs font-bold text-ink">
                 {formatBytes(totalUsedBytes)} of 5.0 GB
               </Text>
             </View>
@@ -221,17 +223,17 @@ export default function MyStorage() {
                         ? "#EF4444"
                         : usagePercent > 70
                         ? "#F59E0B"
-                        : "#4F46E5",
+                        : colors.brand.indigo,
                   }}
                 />
               ) : null}
             </View>
 
             <View className="flex-row items-center justify-between">
-              <Text className="text-[11px] font-semibold text-[#64748B]">
+              <Text className="text-xs font-semibold text-ink-secondary">
                 {usagePercent.toFixed(1)}% utilized
               </Text>
-              <Text className="text-[11px] font-semibold text-[#64748B]">
+              <Text className="text-xs font-semibold text-ink-secondary">
                 {formatBytes(Math.max(0, TOTAL_QUOTA_BYTES - totalUsedBytes))} remaining
               </Text>
             </View>
@@ -239,17 +241,14 @@ export default function MyStorage() {
 
           {/* Error Banners */}
           {error ? (
-            <View className="bg-rose-50 border border-rose-200 rounded-2xl p-4 mb-4 flex-row items-center justify-between">
-              <View className="flex-row items-center gap-2.5 flex-1 mr-3">
-                <AlertCircle size={18} color="#E11D48" strokeWidth={2} />
-                <Text className="text-xs text-rose-700 flex-1 font-medium">
-                  {error}
-                </Text>
-              </View>
-              <View className="w-20">
-                <Button label="Retry" size="sm" variant="secondary" onPress={refresh} />
-              </View>
-            </View>
+            <StatusState
+              mode="error"
+              compact
+              title="Couldn't load files"
+              message={error}
+              actionLabel="Retry"
+              onAction={refresh}
+            />
           ) : null}
 
           {uploadError ? (
@@ -264,26 +263,26 @@ export default function MyStorage() {
           {/* Upload Button */}
           <View className="mb-6">
             <Button
-              label={isUploading ? "Uploading..." : "Upload File"}
+              label={isUploading ? "Uploading to vault..." : "Upload File"}
               onPress={handlePickAndUpload}
               isLoading={isUploading}
               variant="primary"
-              icon={<UploadCloud size={17} color="#FFFFFF" strokeWidth={2} />}
+              icon={<UploadCloud size={17} color={colors.ink.white} strokeWidth={2} />}
             />
-            <Text className="text-[#64748B] text-[11px] text-center mt-2 font-medium">
+            <Text className="text-ink-secondary text-xs text-center mt-2 font-medium">
               Supported: PDF, PNG, JPEG, WEBP, TXT, JSON, ZIP (max 100 MB per file).
             </Text>
           </View>
 
           {/* Header & Filter Chips */}
           <View className="flex-row items-center justify-between mb-2.5 px-0.5">
-            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider">
+            <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider">
               Stored Files ({filteredFiles.length})
             </Text>
           </View>
 
           {files.length > 0 ? (
-            <View className="flex-row gap-2 mb-3.5">
+            <View className="flex-row flex-wrap gap-2 mb-3.5">
               {(["all", "pdf", "image", "other"] as FilterType[]).map((t) => (
                 <Chip
                   key={t}
@@ -305,26 +304,26 @@ export default function MyStorage() {
           ) : null}
 
           {isLoading ? (
-            <View className="py-12 items-center justify-center">
-              <ActivityIndicator size="large" color="#4F46E5" />
-              <Text className="text-xs text-[#64748B] mt-3 font-medium">
-                Loading files...
-              </Text>
-            </View>
+            <StatusState
+              mode="loading"
+              compact
+              title="Loading files..."
+              message="Fetching your private cloud vault."
+            />
           ) : filteredFiles.length === 0 ? (
-            <View className="bg-white border border-dashed border-slate-200 rounded-3xl p-8 items-center justify-center my-2">
-              <View className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mb-3">
-                <UploadCloud size={24} color="#4F46E5" strokeWidth={1.8} />
-              </View>
-              <Text className="text-sm font-bold text-[#0F172A] mb-1">
-                {files.length === 0 ? "No files uploaded yet" : "No files in this category"}
-              </Text>
-              <Text className="text-xs text-[#64748B] text-center leading-relaxed">
-                {files.length === 0
+            <StatusState
+              mode="empty"
+              compact
+              icon={UploadCloud}
+              title={files.length === 0 ? "No files uploaded yet" : "No files in this category"}
+              message={
+                files.length === 0
                   ? "Upload study notes, PDFs, images, or JSON datasets to keep them synced."
-                  : "Switch filter to see your other uploaded materials."}
-              </Text>
-            </View>
+                  : "Switch filters to see your other uploaded materials."
+              }
+              actionLabel={files.length > 0 ? "Show All Files" : undefined}
+              onAction={files.length > 0 ? () => setFilter("all") : undefined}
+            />
           ) : (
             <View className="gap-2.5">
               {filteredFiles.map((file) => {
@@ -340,7 +339,7 @@ export default function MyStorage() {
                 return (
                   <View
                     key={file.id}
-                    className="bg-white border border-slate-200/60 rounded-2xl p-3.5 flex-row items-center justify-between"
+                    className="bg-card border border-slate-200/60 rounded-2xl p-3.5 flex-row items-center justify-between"
                   >
                     <View className="flex-row items-center flex-1 mr-3">
                       <View className="w-10 h-10 rounded-xl bg-slate-50 items-center justify-center mr-3 border border-slate-100">
@@ -348,19 +347,19 @@ export default function MyStorage() {
                       </View>
                       <View className="flex-1">
                         <Text
-                          className="text-sm font-bold text-[#0F172A] tracking-tight"
+                          className="text-sm font-bold text-ink tracking-tight"
                           numberOfLines={1}
                         >
                           {file.file_name}
                         </Text>
-                        <View className="flex-row items-center gap-2 mt-0.5">
-                          <Text className="text-[11px] font-semibold text-[#64748B]">
+                        <View className="flex-row items-center flex-wrap gap-2 mt-0.5">
+                          <Text className="text-xs font-semibold text-ink-secondary">
                             {formatBytes(file.file_size_bytes)}
                           </Text>
                           {dateStr ? (
                             <>
-                              <Text className="text-[10px] text-slate-300">•</Text>
-                              <Text className="text-[11px] text-[#94A3B8]">
+                              <Text className="text-xs text-slate-300">•</Text>
+                              <Text className="text-xs text-ink-secondary">
                                 {dateStr}
                               </Text>
                             </>
@@ -371,16 +370,15 @@ export default function MyStorage() {
 
                     <Pressable
                       onPress={() => handleDelete(file.id, file.file_name)}
-                      disabled={isDeleting}
+                      disabled={isDeleting || isUploading}
                       accessibilityRole="button"
                       accessibilityLabel={`Delete ${file.file_name}`}
-                      className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 items-center justify-center active:bg-rose-100"
-                      hitSlop={8}
+                      className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-100 items-center justify-center active:bg-rose-100"
                     >
                       {isDeleting ? (
                         <ActivityIndicator size="small" color="#E11D48" />
                       ) : (
-                        <Trash2 size={15} color="#E11D48" strokeWidth={1.8} />
+                        <Trash2 size={16} color="#E11D48" strokeWidth={1.8} />
                       )}
                     </Pressable>
                   </View>

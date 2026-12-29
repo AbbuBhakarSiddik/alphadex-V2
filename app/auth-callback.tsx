@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { View, Text, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
-import { AlertCircle } from "lucide-react-native";
 import { completeAuthCallbackUrl, getCurrentSession } from "../src/features/auth/api";
-import { Button } from "../src/components/ui/Button";
+import { StatusState } from "../src/components/ui/StatusState";
 
 export default function AuthCallback() {
   const router = useRouter();
@@ -44,7 +42,7 @@ export default function AuthCallback() {
         setError(
           err instanceof Error
             ? err.message
-            : "Could not complete authentication."
+            : "Could not complete sign-in. Please return to the sign-in screen and try again."
         );
       }
     }
@@ -58,33 +56,25 @@ export default function AuthCallback() {
 
   if (error) {
     return (
-      <SafeAreaView className="flex-1 bg-[#F9F9FB] items-center justify-center px-6">
-        <View className="w-full max-w-[340px] bg-white rounded-3xl p-6 border border-slate-200/70 items-center">
-          <View className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 items-center justify-center mb-3">
-            <AlertCircle size={22} color="#E11D48" strokeWidth={2} />
-          </View>
-          <Text className="text-base font-extrabold text-[#0F172A] mb-1.5 text-center">
-            Sign-in interrupted
-          </Text>
-          <Text className="text-xs text-[#64748B] text-center leading-relaxed mb-5">
-            {error}
-          </Text>
-          <Button
-            label="Back to Sign In"
-            onPress={() => router.replace("/(auth)/login")}
-            variant="primary"
-          />
-        </View>
+      <SafeAreaView className="flex-1 bg-canvas items-center justify-center px-6">
+        <StatusState
+          mode="error"
+          title="Sign-in interrupted"
+          message={error}
+          actionLabel="Back to Sign In"
+          onAction={() => router.replace("/(auth)/login")}
+        />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 items-center justify-center bg-[#F9F9FB] gap-3">
-      <ActivityIndicator size="large" color="#4F46E5" />
-      <Text className="text-xs font-medium text-[#64748B]">
-        Completing sign-in...
-      </Text>
+    <SafeAreaView className="flex-1 bg-canvas">
+      <StatusState
+        mode="loading"
+        title="Completing sign-in..."
+        message="Taking you to your learning workspace."
+      />
     </SafeAreaView>
   );
 }

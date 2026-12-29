@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { Pressable, Text, Animated, View } from "react-native";
+import { colors } from "../../theme/colors";
 
 type Props = {
   label: string;
@@ -7,9 +8,17 @@ type Props = {
   onPress?: () => void;
   icon?: React.ComponentType<any>;
   compact?: boolean;
+  accessibilityLabel?: string;
 };
 
-export function Chip({ label, isActive, onPress, icon: Icon, compact }: Props) {
+export function Chip({
+  label,
+  isActive,
+  onPress,
+  icon: Icon,
+  compact,
+  accessibilityLabel,
+}: Props) {
   const scale = useRef(new Animated.Value(1)).current;
 
   const handlePressIn = () => {
@@ -36,28 +45,32 @@ export function Chip({ label, isActive, onPress, icon: Icon, compact }: Props) {
         onPress={onPress}
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
+        hitSlop={compact ? 8 : 4}
         accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
         accessibilityState={{ selected: !!isActive }}
         className={`flex-row items-center justify-center border ${
-          compact ? "px-3 py-1.5 rounded-full" : "px-3.5 py-2 rounded-2xl"
+          compact
+            ? "min-h-[34px] px-3.5 py-1.5 rounded-full"
+            : "min-h-[42px] px-4 py-2 rounded-2xl"
         } ${
           isActive
-            ? "bg-[#0F172A] border-[#0F172A]"
-            : "bg-white border-slate-200/80 active:bg-slate-50"
+            ? "bg-ink border-ink"
+            : "bg-card border-slate-200/80 active:bg-slate-50"
         }`}
       >
         {Icon ? (
           <View className="mr-1.5">
             <Icon
               size={compact ? 13 : 15}
-              color={isActive ? "#FFFFFF" : "#64748B"}
+              color={isActive ? colors.ink.white : colors.ink.secondary}
               strokeWidth={1.9}
             />
           </View>
         ) : null}
         <Text
           className={`text-xs ${
-            isActive ? "text-white font-semibold" : "text-[#334155] font-medium"
+            isActive ? "text-white font-semibold" : "text-slate-700 font-medium"
           }`}
         >
           {label}

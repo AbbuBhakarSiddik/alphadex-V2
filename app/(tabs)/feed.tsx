@@ -19,7 +19,6 @@ import {
   ArrowRight,
   CalendarDays,
   Bookmark,
-  AlertCircle,
   Clock,
   SlidersHorizontal,
 } from "lucide-react-native";
@@ -35,10 +34,11 @@ import {
 import { useSchedule, formatLocalDateKey } from "../../src/features/schedule/hooks";
 import { ContentCard } from "../../src/components/layout/ContentCard";
 import { Chip } from "../../src/components/ui/Chip";
-import { Button } from "../../src/components/ui/Button";
 import { BentoCard } from "../../src/components/ui/BentoCard";
+import { StatusState } from "../../src/components/ui/StatusState";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { AnimatedPressable } from "../../src/components/animations/AnimatedPressable";
+import { colors } from "../../src/theme/colors";
 import type { ScoredContentItem } from "../../src/features/feed/types";
 
 type SourceFilter = "all" | "youtube" | "news";
@@ -194,10 +194,10 @@ export default function Feed() {
     <View className="mb-3">
       {/* Greeting */}
       <View className="mb-3.5 px-0.5">
-        <Text className="text-[22px] font-extrabold text-[#0F172A] tracking-tight">
+        <Text className="text-[22px] font-extrabold text-ink tracking-tight">
           Hello, {firstName}
         </Text>
-        <Text className="text-xs text-[#64748B] font-medium mt-0.5">
+        <Text className="text-xs text-ink-secondary font-medium mt-0.5">
           {userTopics.length > 0
             ? `Tracking ${userTopics.length} topic${userTopics.length === 1 ? "" : "s"} • ${upcomingThisWeekCount} upcoming session${upcomingThisWeekCount === 1 ? "" : "s"}`
             : "Choose topics to personalize your daily learning stream"}
@@ -207,14 +207,14 @@ export default function Feed() {
       {/* Hero Bento Card: Real Next Study Session */}
       <BentoCard variant="lavender" className="p-5 mb-3">
         <View className="flex-row items-center justify-between mb-2">
-          <View className="flex-row items-center gap-1.5 bg-white/90 border border-slate-200/60 px-2.5 py-1 rounded-full">
-            <CalendarDays size={11} color="#4F46E5" strokeWidth={2.2} />
+          <View className="flex-row items-center gap-1.5 bg-card/90 border border-slate-200/60 px-2.5 py-1 rounded-full">
+            <CalendarDays size={11} color={colors.brand.indigo} strokeWidth={2.2} />
             <Text className="text-[10px] font-bold text-indigo-700 uppercase tracking-wide">
               {nextSession ? "Next Study Session" : "Study Planner"}
             </Text>
           </View>
           {scheduleItems.length > 0 ? (
-            <Text className="text-[11px] font-bold text-[#0F172A]">
+            <Text className="text-xs font-bold text-ink">
               {completedCount}/{scheduleItems.length} Done
             </Text>
           ) : null}
@@ -223,35 +223,35 @@ export default function Feed() {
         {nextSession ? (
           <>
             <Text
-              className="text-base font-extrabold text-[#0F172A] leading-snug mb-1"
+              className="text-base font-extrabold text-ink leading-snug mb-1"
               numberOfLines={2}
             >
               {nextSession.title}
             </Text>
-            <View className="flex-row items-center gap-2 mb-3.5">
-              <Text className="text-xs text-[#4F46E5] font-semibold">
+            <View className="flex-row items-center flex-wrap gap-2 mb-3.5">
+              <Text className="text-xs text-brand-indigo font-semibold">
                 {nextSession.topic}
               </Text>
               <Text className="text-slate-300 text-xs">•</Text>
               <View className="flex-row items-center gap-1">
-                <Clock size={11} color="#64748B" />
-                <Text className="text-xs text-[#64748B] font-medium">
+                <Clock size={11} color={colors.ink.secondary} />
+                <Text className="text-xs text-ink-secondary font-medium">
                   {nextSession.duration_minutes}m
                 </Text>
               </View>
               <Text className="text-slate-300 text-xs">•</Text>
-              <Text className="text-xs text-[#64748B] font-medium">
+              <Text className="text-xs text-ink-secondary font-medium">
                 {nextSession.scheduled_date}
               </Text>
             </View>
           </>
         ) : (
-          <Text className="text-xs text-[#475569] leading-relaxed mb-3.5">
-            Generate a personalized 7-day study plan tailored to your interests and recent activity.
+          <Text className="text-xs text-slate-700 leading-relaxed mb-3.5">
+            Generate a personalized study plan tailored to your interests and recent activity.
           </Text>
         )}
 
-        <View className="flex-row items-center justify-between">
+        <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2">
             {weekDots.map((dot) => (
               <View key={dot.key} className="items-center gap-1">
@@ -262,8 +262,8 @@ export default function Feed() {
                       : dot.planned
                       ? "bg-indigo-200 border border-indigo-400"
                       : dot.isToday
-                      ? "bg-white border border-slate-400"
-                      : "bg-white/70 border border-slate-200"
+                      ? "bg-card border border-slate-500"
+                      : "bg-card/80 border border-slate-300"
                   }`}
                 >
                   {dot.completed ? (
@@ -271,8 +271,8 @@ export default function Feed() {
                   ) : null}
                 </View>
                 <Text
-                  className={`text-[9px] font-bold ${
-                    dot.isToday ? "text-[#0F172A]" : "text-[#94A3B8]"
+                  className={`text-[10px] font-bold ${
+                    dot.isToday ? "text-ink" : "text-ink-secondary"
                   }`}
                 >
                   {dot.label}
@@ -284,12 +284,14 @@ export default function Feed() {
           <Pressable
             onPress={() => router.push("/study-schedule")}
             accessibilityRole="button"
-            className="flex-row items-center gap-1 bg-[#0F172A] px-3.5 py-2 rounded-full active:bg-slate-800"
+            accessibilityLabel={nextSession ? "Open study plan" : "Plan your study week"}
+            hitSlop={4}
+            className="min-h-[40px] flex-row items-center gap-1.5 bg-ink px-4 py-2 rounded-full active:bg-slate-800"
           >
             <Text className="text-xs font-bold text-white">
               {nextSession ? "Open Plan" : "Plan Week"}
             </Text>
-            <ArrowRight size={12} color="#FFFFFF" strokeWidth={2.2} />
+            <ArrowRight size={12} color={colors.ink.white} strokeWidth={2.2} />
           </Pressable>
         </View>
       </BentoCard>
@@ -299,15 +301,16 @@ export default function Feed() {
         <BentoCard
           variant="sky"
           className="flex-1 p-4"
+          accessibilityLabel="Open AI Study Guide"
           onPress={() => router.push("/(tabs)/assistant")}
         >
-          <View className="w-8 h-8 rounded-xl bg-white border border-indigo-100 items-center justify-center mb-2">
-            <Sparkles size={15} color="#4F46E5" strokeWidth={2} />
+          <View className="w-8 h-8 rounded-xl bg-card border border-indigo-100 items-center justify-center mb-2">
+            <Sparkles size={15} color={colors.brand.indigo} strokeWidth={2} />
           </View>
-          <Text className="text-xs font-extrabold text-[#0F172A]">
+          <Text className="text-xs font-extrabold text-ink">
             AI Study Guide
           </Text>
-          <Text className="text-[11px] text-[#64748B] mt-0.5 leading-4">
+          <Text className="text-[11px] text-ink-secondary mt-0.5 leading-4">
             Summarize feed or quiz yourself
           </Text>
         </BentoCard>
@@ -315,15 +318,16 @@ export default function Feed() {
         <BentoCard
           variant="mint"
           className="flex-1 p-4"
+          accessibilityLabel="Open your saved and liked library"
           onPress={() => router.push("/(tabs)/profile")}
         >
-          <View className="w-8 h-8 rounded-xl bg-white border border-emerald-100 items-center justify-center mb-2">
+          <View className="w-8 h-8 rounded-xl bg-card border border-emerald-100 items-center justify-center mb-2">
             <Bookmark size={15} color="#059669" strokeWidth={2} />
           </View>
-          <Text className="text-xs font-extrabold text-[#0F172A]">
+          <Text className="text-xs font-extrabold text-ink">
             Your Library
           </Text>
-          <Text className="text-[11px] text-[#64748B] mt-0.5 leading-4">
+          <Text className="text-[11px] text-ink-secondary mt-0.5 leading-4">
             {savedCount} saved • {likedCount} liked
           </Text>
         </BentoCard>
@@ -332,10 +336,10 @@ export default function Feed() {
       {/* Stream Header & Filter Pills */}
       <View className="mt-1 mb-1">
         <View className="flex-row items-center justify-between mb-2 px-0.5">
-          <Text className="text-base font-extrabold text-[#0F172A] tracking-tight">
+          <Text className="text-base font-extrabold text-ink tracking-tight">
             Curated Feed
           </Text>
-          <Text className="text-xs font-bold text-[#4F46E5]">
+          <Text className="text-xs font-bold text-brand-indigo">
             {filteredItems.length}{" "}
             {filteredItems.length === 1 ? "item" : "items"}
           </Text>
@@ -395,75 +399,53 @@ export default function Feed() {
   const renderEmpty = () => {
     if (isLoading) {
       return (
-        <View className="bg-white rounded-3xl p-8 border border-slate-200/60 items-center my-3">
-          <ActivityIndicator size="small" color="#4F46E5" />
-          <Text className="text-[#0F172A] text-sm font-bold mt-3">
-            Loading your feed...
-          </Text>
-          <Text className="text-[#64748B] text-xs text-center mt-1">
-            Ranking videos and articles based on your topics
-          </Text>
-        </View>
+        <StatusState
+          mode="loading"
+          compact
+          title="Loading your feed..."
+          message="Ranking videos and articles based on your topics."
+        />
       );
     }
 
     if (error) {
       return (
-        <View className="bg-rose-50 rounded-3xl p-6 border border-rose-200/80 items-center my-3">
-          <View className="w-11 h-11 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
-            <AlertCircle size={22} color="#E11D48" strokeWidth={2} />
-          </View>
-          <Text className="text-[#0F172A] text-sm font-bold mb-1">
-            Couldn't load your feed
-          </Text>
-          <Text className="text-rose-700 text-xs text-center mb-4 leading-relaxed">
-            {error}
-          </Text>
-          <View className="w-40">
-            <Button label="Retry" onPress={reload} size="sm" />
-          </View>
-        </View>
+        <StatusState
+          mode="error"
+          compact
+          title="Couldn't load your feed"
+          message={error}
+          actionLabel="Retry"
+          onAction={reload}
+        />
       );
     }
 
     if (items.length > 0 && hasFilters) {
       return (
-        <View className="bg-white rounded-3xl p-6 border border-slate-200/60 items-center my-3">
-          <View className="w-11 h-11 rounded-2xl bg-slate-50 border border-slate-200/60 items-center justify-center mb-3">
-            <Inbox size={22} color="#94A3B8" strokeWidth={1.7} />
-          </View>
-          <Text className="text-[#0F172A] text-sm font-bold mb-1">
-            No matching items
-          </Text>
-          <Text className="text-[#64748B] text-xs text-center mb-4 max-w-[240px]">
-            No feed items matched the active filter.
-          </Text>
-          <View className="w-44">
-            <Button label="Clear Filters" onPress={clearFilters} size="sm" variant="secondary" />
-          </View>
-        </View>
+        <StatusState
+          mode="empty"
+          compact
+          icon={Inbox}
+          title="No matching items"
+          message="No feed items matched the active filter."
+          actionLabel="Clear Filters"
+          onAction={clearFilters}
+        />
       );
     }
 
     return (
-      <View className="bg-white rounded-3xl p-6 border border-slate-200/60 items-center my-3">
-        <View className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center mb-3">
-          <SlidersHorizontal size={20} color="#4F46E5" strokeWidth={1.9} />
-        </View>
-        <Text className="text-[#0F172A] text-sm font-bold mb-1">
-          Your feed is empty
-        </Text>
-        <Text className="text-[#64748B] text-xs text-center mb-4 max-w-[250px] leading-relaxed">
-          Pick topics or follow YouTube channels to populate your personalized stream.
-        </Text>
-        <View className="w-48">
-          <Button
-            label="Manage Topics"
-            onPress={() => router.push("/manage-interests")}
-            size="sm"
-          />
-        </View>
-      </View>
+      <StatusState
+        mode="empty"
+        compact
+        icon={SlidersHorizontal}
+        title="Your feed is empty"
+        message="Pick topics or follow YouTube channels to populate your personalized stream."
+        actionLabel="Manage Topics"
+        onAction={() => router.push("/manage-interests")}
+        actionVariant="primary"
+      />
     );
   };
 
@@ -471,14 +453,15 @@ export default function Feed() {
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
         {/* Top Header Bar */}
-        <View className="px-4 pt-2 pb-2.5 flex-row justify-between items-center bg-[#F9F9FB]/90 border-b border-slate-200/60">
+        <View className="px-4 pt-2 pb-2.5 flex-row justify-between items-center bg-canvas/95 border-b border-slate-200/60">
           <Pressable
             onPress={() => router.push("/(tabs)/search")}
             accessibilityRole="button"
-            className="flex-1 mr-3 flex-row items-center bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2.5 active:bg-slate-50"
+            accessibilityLabel="Search videos, papers, and articles"
+            className="flex-1 min-h-[44px] mr-3 flex-row items-center bg-card border border-slate-200/80 rounded-2xl px-3.5 py-2.5 active:bg-slate-50"
           >
-            <Search size={15} color="#94A3B8" strokeWidth={2} />
-            <Text className="ml-2 text-xs text-[#94A3B8] font-medium flex-1">
+            <Search size={15} color={colors.ink.secondary} strokeWidth={2} />
+            <Text className="ml-2 text-xs text-ink-secondary font-medium flex-1" numberOfLines={1}>
               Search videos, papers, articles...
             </Text>
           </Pressable>
@@ -488,18 +471,16 @@ export default function Feed() {
               onPress={() => router.push("/manage-interests")}
               accessibilityRole="button"
               accessibilityLabel="Manage topics"
-              className="w-9 h-9 rounded-2xl bg-white border border-slate-200/80 items-center justify-center"
-              hitSlop={6}
+              className="w-11 h-11 rounded-2xl bg-card border border-slate-200/80 items-center justify-center"
             >
-              <SlidersHorizontal size={15} color="#475569" strokeWidth={1.9} />
+              <SlidersHorizontal size={16} color={colors.ink.secondary} strokeWidth={1.9} />
             </AnimatedPressable>
 
             <AnimatedPressable
               onPress={() => router.push("/(tabs)/profile")}
               accessibilityRole="button"
               accessibilityLabel="Open profile"
-              className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center"
-              hitSlop={6}
+              className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 items-center justify-center"
             >
               <Text className="text-indigo-700 text-xs font-extrabold">
                 {initials}
@@ -533,7 +514,7 @@ export default function Feed() {
           ListFooterComponent={
             isLoadingMore ? (
               <View className="py-4 items-center">
-                <ActivityIndicator size="small" color="#4F46E5" />
+                <ActivityIndicator size="small" color={colors.brand.indigo} />
               </View>
             ) : null
           }
@@ -541,9 +522,9 @@ export default function Feed() {
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={handleRefreshAll}
-              tintColor="#0F172A"
-              colors={["#0F172A"]}
-              progressBackgroundColor="#FFFFFF"
+              tintColor={colors.ink.primary}
+              colors={[colors.ink.primary]}
+              progressBackgroundColor={colors.card.DEFAULT}
             />
           }
         />

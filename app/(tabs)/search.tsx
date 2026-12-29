@@ -2,7 +2,6 @@ import React, { useMemo, useState } from "react";
 import {
   View,
   Text,
-  ActivityIndicator,
   FlatList,
   TextInput,
   Pressable,
@@ -13,7 +12,6 @@ import {
   Search as SearchIcon,
   Compass,
   X,
-  AlertCircle,
   CirclePlay,
   Newspaper,
   FileText,
@@ -21,9 +19,10 @@ import {
 import { SearchResultCard } from "../../src/components/layout/SearchResultCard";
 import { BentoCard } from "../../src/components/ui/BentoCard";
 import { Chip } from "../../src/components/ui/Chip";
-import { Button } from "../../src/components/ui/Button";
+import { StatusState } from "../../src/components/ui/StatusState";
 import { useSearch } from "../../src/features/search/hooks";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
+import { colors } from "../../src/theme/colors";
 import type { SearchResultType } from "../../src/features/search/types";
 
 const POPULAR_TAGS = [
@@ -70,28 +69,29 @@ export default function Search() {
     <AuroraBackground>
       <SafeAreaView className="flex-1" edges={["top"]}>
         {/* Search Header */}
-        <View className="px-4 pt-3 pb-3 border-b border-slate-200/60 bg-[#F9F9FB]/90">
+        <View className="px-4 pt-3 pb-3 border-b border-slate-200/60 bg-canvas/95">
           <View className="flex-row items-center gap-2 mb-2.5 px-1">
             <View className="w-7 h-7 rounded-xl bg-indigo-50 border border-indigo-100 items-center justify-center">
-              <Compass size={15} color="#4F46E5" strokeWidth={2} />
+              <Compass size={15} color={colors.brand.indigo} strokeWidth={2} />
             </View>
-            <Text className="text-[#0F172A] text-base font-extrabold tracking-tight">
+            <Text className="text-ink text-base font-extrabold tracking-tight">
               Knowledge Search
             </Text>
           </View>
 
-          <View className="flex-row items-center bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2.5">
-            <SearchIcon size={17} color="#94A3B8" strokeWidth={2} />
+          <View className="flex-row items-center min-h-[48px] bg-card border border-slate-200/80 rounded-2xl pl-3.5 pr-1.5">
+            <SearchIcon size={17} color={colors.ink.secondary} strokeWidth={2} />
             <TextInput
               value={query}
               onChangeText={runSearch}
               onSubmitEditing={() => submitSearch()}
               placeholder="Search lectures, articles, arXiv papers..."
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor={colors.ink.secondary}
+              accessibilityLabel="Search lectures, articles, and arXiv papers"
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
-              className="flex-1 text-sm text-[#0F172A] font-medium ml-2.5 p-0"
+              className="flex-1 text-sm text-ink font-medium ml-2.5 py-2.5"
             />
             {query.length > 0 ? (
               <Pressable
@@ -101,10 +101,10 @@ export default function Search() {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
-                hitSlop={8}
-                className="w-6 h-6 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
+                hitSlop={4}
+                className="w-9 h-9 rounded-full bg-slate-100 items-center justify-center active:bg-slate-200"
               >
-                <X size={13} color="#64748B" />
+                <X size={14} color={colors.ink.secondary} />
               </Pressable>
             ) : null}
           </View>
@@ -160,32 +160,20 @@ export default function Search() {
         </View>
 
         {isSearching ? (
-          <View className="flex-1 items-center justify-center">
-            <ActivityIndicator color="#4F46E5" size="large" />
-            <Text className="text-[#64748B] text-xs font-medium mt-3">
-              Searching catalog & arXiv papers...
-            </Text>
-          </View>
+          <StatusState
+            mode="loading"
+            title="Searching catalog & arXiv..."
+            message="Fetching videos, articles, and research papers."
+          />
         ) : error ? (
           <View className="flex-1 items-center justify-center px-6">
-            <View className="w-full max-w-[320px] bg-rose-50 border border-rose-200/80 rounded-3xl p-6 items-center">
-              <View className="w-11 h-11 rounded-2xl bg-white border border-rose-100 items-center justify-center mb-3">
-                <AlertCircle size={22} color="#E11D48" strokeWidth={2} />
-              </View>
-              <Text className="text-[#0F172A] text-sm font-bold mb-1">
-                Search unavailable
-              </Text>
-              <Text className="text-rose-700 text-xs text-center mb-4 leading-relaxed">
-                {error}
-              </Text>
-              <View className="w-36">
-                <Button
-                  label="Retry"
-                  size="sm"
-                  onPress={() => submitSearch()}
-                />
-              </View>
-            </View>
+            <StatusState
+              mode="error"
+              title="Search unavailable"
+              message={error}
+              actionLabel="Retry"
+              onAction={() => submitSearch()}
+            />
           </View>
         ) : !hasSearched ? (
           <ScrollView
@@ -194,18 +182,18 @@ export default function Search() {
             keyboardShouldPersistTaps="handled"
           >
             <BentoCard variant="lavender" className="p-5 mb-5">
-              <View className="w-10 h-10 rounded-2xl bg-white border border-indigo-100 items-center justify-center mb-3">
-                <SearchIcon size={18} color="#4F46E5" />
+              <View className="w-10 h-10 rounded-2xl bg-card border border-indigo-100 items-center justify-center mb-3">
+                <SearchIcon size={18} color={colors.brand.indigo} />
               </View>
-              <Text className="text-[#0F172A] text-base font-extrabold mb-1">
+              <Text className="text-ink text-base font-extrabold mb-1">
                 Search Across Sources
               </Text>
-              <Text className="text-[#64748B] text-xs leading-relaxed">
+              <Text className="text-ink-secondary text-xs leading-relaxed">
                 Discover videos, news articles, and live arXiv research papers interleaved in one unified feed.
               </Text>
             </BentoCard>
 
-            <Text className="text-xs font-extrabold text-[#64748B] uppercase tracking-wider mb-2.5 px-1">
+            <Text className="text-xs font-extrabold text-ink-secondary uppercase tracking-wider mb-2.5 px-1">
               Popular Topics
             </Text>
             <View className="flex-row flex-wrap gap-2">
@@ -223,26 +211,20 @@ export default function Search() {
           </ScrollView>
         ) : filteredResults.length === 0 ? (
           <View className="flex-1 items-center justify-center px-6">
-            <View className="w-full max-w-[320px] bg-white border border-slate-200/60 rounded-3xl p-6 items-center">
-              <Text className="text-[#0F172A] text-sm font-bold mb-1">
-                No results found
-              </Text>
-              <Text className="text-[#64748B] text-xs text-center mb-4">
-                {typeFilter !== "all"
+            <StatusState
+              mode="empty"
+              icon={SearchIcon}
+              title="No results found"
+              message={
+                typeFilter !== "all"
                   ? `No ${typeFilter} results for "${query}".`
-                  : `Nothing matched "${query}". Try a broader term.`}
-              </Text>
-              <View className="w-40">
-                <Button
-                  label={typeFilter !== "all" ? "Show All Types" : "Clear Search"}
-                  size="sm"
-                  variant="secondary"
-                  onPress={() =>
-                    typeFilter !== "all" ? setTypeFilter("all") : clearSearch()
-                  }
-                />
-              </View>
-            </View>
+                  : `Nothing matched "${query}". Try a broader term.`
+              }
+              actionLabel={typeFilter !== "all" ? "Show All Types" : "Clear Search"}
+              onAction={() =>
+                typeFilter !== "all" ? setTypeFilter("all") : clearSearch()
+              }
+            />
           </View>
         ) : (
           <FlatList

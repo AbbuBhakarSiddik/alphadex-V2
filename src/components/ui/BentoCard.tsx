@@ -2,6 +2,7 @@ import React, { useRef } from "react";
 import { View, Pressable, type StyleProp, type ViewStyle, Animated } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { shadows } from "../../theme/shadows";
+import { colors } from "../../theme/colors";
 
 export type BentoVariant =
   | "default"
@@ -18,15 +19,16 @@ interface BentoCardProps {
   style?: StyleProp<ViewStyle>;
   onPress?: () => void;
   disabled?: boolean;
+  accessibilityLabel?: string;
 }
 
-const GRADIENT_MAP: Record<BentoVariant, [string, string] | null> = {
+const GRADIENT_MAP: Record<BentoVariant, readonly [string, string] | null> = {
   default: null,
-  lavender: ["rgba(237, 233, 254, 0.55)", "rgba(224, 231, 255, 0.30)"],
-  peach: ["rgba(255, 237, 213, 0.55)", "rgba(254, 243, 199, 0.30)"],
-  mint: ["rgba(236, 253, 245, 0.60)", "rgba(204, 251, 241, 0.30)"],
-  sky: ["rgba(238, 242, 255, 0.65)", "rgba(224, 231, 255, 0.32)"],
-  rose: ["rgba(255, 228, 230, 0.55)", "rgba(252, 231, 243, 0.30)"],
+  lavender: colors.pastel.lavenderGradient,
+  peach: colors.pastel.peachGradient,
+  mint: colors.pastel.mintGradient,
+  sky: colors.pastel.blueGradient,
+  rose: colors.pastel.roseGradient,
 };
 
 export function BentoCard({
@@ -36,6 +38,7 @@ export function BentoCard({
   style,
   onPress,
   disabled,
+  accessibilityLabel,
 }: BentoCardProps) {
   const scale = useRef(new Animated.Value(1)).current;
 
@@ -61,7 +64,7 @@ export function BentoCard({
 
   const cardContent = (
     <View
-      className={`relative overflow-hidden bg-white rounded-3xl border border-slate-200/60 ${className}`}
+      className={`relative overflow-hidden bg-card rounded-3xl border border-slate-200/60 ${className}`}
       style={[shadows.sm, style]}
     >
       {gradientColors ? (
@@ -95,6 +98,8 @@ export function BentoCard({
         onPressIn={handlePressIn}
         onPressOut={handlePressOut}
         accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled: !!disabled }}
       >
         {cardContent}
       </Pressable>

@@ -16,6 +16,7 @@ import { TextField } from "../../src/components/ui/TextField";
 import { Button } from "../../src/components/ui/Button";
 import { AuroraBackground } from "../../src/components/ui/AuroraBackground";
 import { useAuth } from "../../src/features/auth/hooks";
+import { colors } from "../../src/theme/colors";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -112,23 +113,23 @@ export default function Login() {
                 onPress={() => router.back()}
                 accessibilityRole="button"
                 accessibilityLabel="Go back"
-                className="w-10 h-10 rounded-2xl bg-white border border-slate-200/70 items-center justify-center active:bg-slate-50"
+                className="w-11 h-11 rounded-2xl bg-card border border-slate-200/70 items-center justify-center active:bg-slate-50"
               >
-                <ArrowLeft size={18} color="#0F172A" strokeWidth={2} />
+                <ArrowLeft size={18} color={colors.ink.primary} strokeWidth={2} />
               </Pressable>
 
-              <View className="flex-row items-center gap-2 bg-white/90 border border-slate-200/60 px-3 py-1.5 rounded-full">
+              <View className="flex-row items-center gap-2 bg-card/90 border border-slate-200/60 px-3 py-1.5 rounded-full">
                 <Image
                   source={require("../../assets/logo.png")}
                   style={{ width: 18, height: 18, borderRadius: 5 }}
                   resizeMode="cover"
                 />
-                <Text className="text-[#0F172A] font-bold text-xs tracking-tight">
+                <Text className="text-ink font-bold text-xs tracking-tight">
                   Alphadex
                 </Text>
               </View>
 
-              <View className="w-10" />
+              <View className="w-11" />
             </View>
 
             {/* Bento Header & Form Card */}
@@ -136,21 +137,21 @@ export default function Login() {
               <View className="mb-5">
                 <View className="flex-row items-center gap-1.5 mb-2">
                   <View className="w-5 h-5 rounded-full bg-indigo-50 items-center justify-center">
-                    <Sparkles size={11} color="#4F46E5" />
+                    <Sparkles size={11} color={colors.brand.indigo} />
                   </View>
-                  <Text className="text-xs font-semibold text-indigo-600 tracking-wide">
+                  <Text className="text-xs font-semibold text-indigo-700 tracking-wide">
                     Welcome Back
                   </Text>
                 </View>
-                <Text className="text-2xl font-extrabold text-[#0F172A] tracking-tight">
+                <Text className="text-2xl font-extrabold text-ink tracking-tight">
                   Sign in to your workspace
                 </Text>
-                <Text className="text-xs text-[#64748B] mt-1">
+                <Text className="text-xs text-ink-secondary mt-1">
                   Pick up right where you left off with your curated feed.
                 </Text>
               </View>
 
-              <View className="bg-white rounded-3xl p-6 border border-slate-200/60">
+              <View className="bg-card rounded-3xl p-6 border border-slate-200/60">
                 <TextField
                   label="Email"
                   value={email}
@@ -160,54 +161,56 @@ export default function Login() {
                   keyboardType="email-address"
                   placeholder="student@alphadex.edu"
                   returnKeyType="next"
+                  editable={!isLoading && !isGoogleLoading && !isResetting}
                 />
 
-                <View className="relative">
-                  <TextField
-                    label="Password"
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry
-                    autoComplete="password"
-                    placeholder="Enter your password"
-                    returnKeyType="done"
-                    onSubmitEditing={handleSubmit}
-                  />
-                  <Pressable
-                    onPress={handleForgotPassword}
-                    disabled={isResetting}
-                    className="absolute right-0 top-0"
-                    hitSlop={8}
-                    accessibilityRole="button"
-                  >
-                    <Text className="text-xs font-semibold text-[#4F46E5]">
-                      {isResetting ? "Sending..." : "Forgot?"}
-                    </Text>
-                  </Pressable>
-                </View>
+                <TextField
+                  label="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoComplete="password"
+                  placeholder="Enter your password"
+                  returnKeyType="done"
+                  onSubmitEditing={handleSubmit}
+                  editable={!isLoading && !isGoogleLoading && !isResetting}
+                  labelRight={
+                    <Pressable
+                      onPress={handleForgotPassword}
+                      disabled={isResetting || isLoading || isGoogleLoading}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel="Forgot password"
+                    >
+                      <Text className="text-xs font-semibold text-brand-indigo">
+                        {isResetting ? "Sending..." : "Forgot?"}
+                      </Text>
+                    </Pressable>
+                  }
+                />
 
                 <View className="mt-2 gap-3.5">
                   <Button
                     label="Sign In"
                     onPress={handleSubmit}
                     isLoading={isLoading}
-                    disabled={isGoogleLoading}
+                    disabled={isGoogleLoading || isResetting}
                     variant="primary"
                   />
 
                   <View className="flex-row items-center justify-center my-0.5">
-                    <View className="flex-1 h-[1px] bg-slate-100" />
-                    <Text className="text-[#94A3B8] text-xs px-3 font-medium">
+                    <View className="flex-1 h-[1px] bg-slate-200" />
+                    <Text className="text-ink-secondary text-xs px-3 font-medium">
                       or continue with
                     </Text>
-                    <View className="flex-1 h-[1px] bg-slate-100" />
+                    <View className="flex-1 h-[1px] bg-slate-200" />
                   </View>
 
                   <Button
                     label="Continue with Google"
                     onPress={handleGoogleSignIn}
                     isLoading={isGoogleLoading}
-                    disabled={isLoading}
+                    disabled={isLoading || isResetting}
                     variant="secondary"
                   />
                 </View>
@@ -215,12 +218,12 @@ export default function Login() {
 
               <Pressable
                 onPress={() => router.push("/(auth)/register")}
-                className="mt-6 py-2 self-center"
+                className="mt-5 min-h-[44px] px-4 items-center justify-center self-center"
                 accessibilityRole="button"
               >
-                <Text className="text-[#64748B] text-xs font-medium">
+                <Text className="text-ink-secondary text-xs font-medium">
                   New to Alphadex?{" "}
-                  <Text className="text-[#0F172A] font-bold">
+                  <Text className="text-ink font-bold">
                     Create an account →
                   </Text>
                 </Text>

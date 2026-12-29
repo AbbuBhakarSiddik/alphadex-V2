@@ -12,6 +12,7 @@ import {
   Shield,
 } from "lucide-react-native";
 import { useAuth } from "../../src/features/auth/hooks";
+import { colors } from "../../src/theme/colors";
 import type { ColorValue } from "react-native";
 
 interface TabBarIconProps {
@@ -41,8 +42,8 @@ export default function TabsLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: "#0F172A",
-        tabBarInactiveTintColor: "#94A3B8",
+        tabBarActiveTintColor: colors.ink.primary,
+        tabBarInactiveTintColor: colors.ink.secondary,
         tabBarStyle: {
           position: "absolute",
           bottom: 0,
@@ -147,7 +148,7 @@ const styles = StyleSheet.create({
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#4F46E5",
+    backgroundColor: colors.brand.indigo,
     marginTop: 2,
   },
   tabBarTopBorder: {
